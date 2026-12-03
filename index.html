@@ -444,6 +444,9 @@
     <!-- SPECIMENS VIEW -->
     <div id="view-specimens" class="view">
       <div class="page-title" id="specimens-page-title">Specimens</div>
+      <input type="search" id="specimen-search" class="form-input" style="margin-bottom:12px;"
+        aria-label="Search specimens by catalog number, taxon, or element"
+        placeholder="Search specimens…" autocomplete="off" oninput="scheduleSpecimenSearch()">
       <div id="specimens-list"></div>
     </div>
 
@@ -1970,22 +1973,46 @@ async function saveLocation() {
 // ════════════════════════════════════════════════════════════
 //  OCCURRENCES
 // ════════════════════════════════════════════════════════════
+const SPECIMEN_SEARCH_FIELDS = ['catalogNumber', 'scientific_name', 'verbatim_element'];
+let specimenSearchTimer;
+let occurrenceRequest = 0;
+
+function scheduleSpecimenSearch() {
+  clearTimeout(specimenSearchTimer);
+  occurrenceRequest++;
+  document.getElementById('load-more-btn')?.remove();
+  specimenSearchTimer = setTimeout(() => loadOccurrences(), 250);
+}
+
+function renderCachedOccurrences(siteId, search, emptyMessage) {
+  const cached = getCachedOccurrences(siteId);
+  const term = search.toLowerCase();
+  const items = search ? cached.filter(occ => SPECIMEN_SEARCH_FIELDS.some(field =>
+    String(occ[field] ?? '').toLowerCase().includes(term)
+  )) : cached;
+  occurrencesAllLoaded = true;
+  if (items.length) {
+    renderOccurrenceCards(items);
+  } else {
+    document.getElementById('specimens-list').innerHTML =
+      `<div class="empty-state"><p>${cached.length && search ? 'No matching cached specimens.' : emptyMessage}</p></div>`;
+  }
+}
+
 async function loadOccurrences(append = false) {
+  clearTimeout(specimenSearchTimer);
+  const request = ++occurrenceRequest;
+  const siteId = activeSiteId;
+  const search = document.getElementById('specimen-search').value.trim();
   const container = document.getElementById('specimens-list');
-  if (!activeSiteId) {
+  if (!siteId) {
     container.innerHTML = '<div class="empty-state"><p>Select a site on the Sites tab first.</p></div>';
     return;
   }
 
   // Offline: render from the local cache (+ unsynced queue). No network, no hang.
   if (!navigator.onLine) {
-    const cached = getCachedOccurrences(activeSiteId);
-    occurrencesAllLoaded = true;
-    if (!cached.length) {
-      container.innerHTML = '<div class="empty-state"><p>Offline — no cached specimens for this site yet.</p></div>';
-    } else {
-      renderOccurrenceCards(cached, false);
-    }
+    renderCachedOccurrences(siteId, search, 'Offline — no cached specimens for this site yet.');
     return;
   }
 
@@ -2006,26 +2033,27 @@ async function loadOccurrences(append = false) {
   const from = occurrencesOffset;
   const to   = occurrencesOffset + PAGE_SIZE - 1;
 
-  const { data, error } = await withTimeout(
-    sb.from('occurrences')
-      .select('*, locations(site_code, site_name)')
-      .eq('location_id', activeSiteId)
-      .order('created_at', { ascending: false })
-      .range(from, to)
-  );
+  const query = sb.from('occurrences')
+    .select('*, locations(site_code, site_name)')
+    .eq('location_id', siteId);
+  if (search) {
+    // Escape LIKE wildcards, then quote the value for PostgREST's OR filter.
+    const literal = search.replace(/[\\%_*]/g, char => '\\' + char);
+    const pattern = JSON.stringify(`%${literal}%`);
+    query.or(SPECIMEN_SEARCH_FIELDS.map(field => `${field}.ilike.${pattern}`).join(','));
+  }
+  const { data, error } = await withTimeout(query
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to));
+  if (request !== occurrenceRequest || siteId !== activeSiteId) return;
 
   document.getElementById('load-more-spinner')?.remove();
 
   if (error?.isTimeout) {
     // Network stalled — fall back to whatever we have cached for this site.
-    const cached = getCachedOccurrences(activeSiteId);
-    occurrencesAllLoaded = true;
-    if (cached.length) {
-      showToast('Connection slow — showing cached specimens');
-      renderOccurrenceCards(cached, false);
-    } else {
-      container.innerHTML = '<div class="empty-state"><p>Offline — no cached specimens for this site.</p></div>';
-    }
+    showToast('Connection slow — showing cached specimens');
+    renderCachedOccurrences(siteId, search, 'Offline — no cached specimens for this site.');
     return;
   }
   if (error) { container.innerHTML = `<div class="error-msg">Error loading specimens: ${error.message}</div>`; return; }
@@ -2033,10 +2061,12 @@ async function loadOccurrences(append = false) {
   const items = data || [];
 
   // Keep the local cache fresh so this site is browsable offline next time.
-  cacheOccurrences(activeSiteId, items);
+  cacheOccurrences(siteId, items);
 
   if (!append && items.length === 0) {
-    container.innerHTML = '<div class="empty-state"><p>No specimens yet. Tap + to record the first find.</p></div>';
+    container.innerHTML = search
+      ? '<div class="empty-state"><p>No specimens match your search.</p></div>'
+      : '<div class="empty-state"><p>No specimens yet. Tap + to record the first find.</p></div>';
     return;
   }
 
