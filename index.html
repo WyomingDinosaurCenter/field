@@ -1036,7 +1036,8 @@ let editingOccurrenceId = null;
 let currentLocationGPS = null;
 let currentOccurrenceGPS = null;
 let compassPermissionGranted = false;
-let pendingPhotos = []; // [{dataUrl, filename, file}]
+let pendingPhotos = []; // Attachments on the current specimen form
+const photoReads = new Set();
 let radialPointCount = 0;
 let lastSupabaseOk = true; // tracks whether last Supabase call succeeded
 let isOfflineSession = false; // true when signed in via offline bypass (no live Supabase JWT)
@@ -1150,19 +1151,20 @@ async function getPhotoIDB(id) {
 }
 async function deletePhotoIDB(id) {
   const db = await openPhotoDB();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const tx = db.transaction('photos', 'readwrite');
     tx.objectStore('photos').delete(id);
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
   });
 }
 async function updatePhotoIDB(record) {
   const db = await openPhotoDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('photos', 'readwrite');
-    const req = tx.objectStore('photos').put(record); // keyPath 'id' → updates in place
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    tx.objectStore('photos').put(record);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
   });
 }
 async function getAllPhotosIDB() {
@@ -1195,6 +1197,12 @@ function updateOnlineBadge() {
   }
   updateSettingsQueue();
 }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && currentUser && navigator.onLine) {
+    void flushQueue().catch(error => console.warn('Pending sync will be retried', error));
+  }
+});
+
 window.addEventListener('online', async () => {
   updateOnlineBadge();
   if (!currentUser) return; // not signed in yet
@@ -2563,19 +2571,27 @@ function capturePhoto(useCamera) {
   input.click();
 }
 
-async function handlePhotoSelected(event) {
-  const files = Array.from(event.target.files);
-  if (!files.length) return;
-  for (const file of files) {
+function handlePhotoSelected(event) {
+  const photos = pendingPhotos;
+  for (const file of event.target.files) {
     const reader = new FileReader();
-    reader.onload = e => {
-      const seq = pendingPhotos.length + 1;
-      const catNum = document.getElementById('occ-catalog-number').value || 'PENDING';
-      const filename = `${catNum}_photo-${pad3(seq)}.jpg`;
-      const photo = { dataUrl: e.target.result, filename, file, seq };
-      pendingPhotos.push(photo);
-      addPhotoThumb(e.target.result, seq, pendingPhotos.length - 1, false);
-    };
+    const read = new Promise(resolve => {
+      reader.onload = () => {
+        if (pendingPhotos === photos) {
+          const seq = photos.length + 1;
+          photos.push({ dataUrl: reader.result, seq });
+          addPhotoThumb(reader.result, seq, photos.length - 1, false);
+        }
+        resolve();
+      };
+      reader.onerror = () => {
+        if (pendingPhotos === photos) showToast('A photo could not be read. Select it again.');
+        resolve();
+      };
+      reader.onabort = resolve;
+    });
+    photoReads.add(read);
+    void read.then(() => photoReads.delete(read));
     reader.readAsDataURL(file);
   }
 }
@@ -2602,49 +2618,69 @@ function removePhoto(idx, thumbEl) {
   document.querySelectorAll('.photo-thumb .photo-seq').forEach((el, i) => el.textContent = pad3(i+1));
 }
 
-function queueSpecimenPhotos(occurrenceId, locationId, catalogNumber) {
+function queueSpecimenPhotos(occurrenceId, catalogNumber) {
   if (!pendingPhotos.length) return Promise.resolve([]);
-  const siteCode = locationsCache.find(l => l.id === locationId)?.site_code || 'UNKNOWN';
   return storePhotosIDB(pendingPhotos.map((photo, index) => {
     const seq = index + 1;
     const filename = catalogNumber ? `${catalogNumber}_photo-${pad3(seq)}.jpg` : null;
     return {
       mediaId: genUUID(), dataUrl: photo.dataUrl, occurrenceId, seq,
-      catalogNumber: catalogNumber || null, siteCode, filename,
-      storagePath: filename ? `${siteCode}/${catalogNumber}/${filename}` : null,
-      pending: !catalogNumber
+      filename
     };
   }));
 }
 
-async function syncPendingPhotos() {
-  if (!navigator.onLine) return;
-  const photos = await getAllPhotosIDB();
-  for (const photo of photos) {
-    // Skip photos whose owning occurrence hasn't been assigned a path yet.
-    if (photo.pending || !photo.storagePath) continue;
+async function syncPendingPhotos(userId) {
+  const bucket = sb.storage.from('media');
+  let synced = 0;
+  for (const photo of await getAllPhotosIDB()) {
+    if (!navigator.onLine) break;
     if (getQueue().some(item => item.table === 'occurrences' && item.localId === photo.occurrenceId)) continue;
+
     try {
-      const blob = await fetch(photo.dataUrl).then(r => r.blob());
-      const { error: upErr } = await sb.storage.from('media').upload(photo.storagePath, blob, { contentType: 'image/jpeg', upsert: true });
-      if (!upErr) {
-        if (!photo.mediaId) {
-          photo.mediaId = genUUID();
-          await updatePhotoIDB(photo);
+      const blob = await fetch(photo.dataUrl).then(response => response.blob());
+      if (!photo.uploadPath) {
+        // Recover legacy queue entries and use the specimen's confirmed catalog number.
+        const { data: occurrence, error } = await sb.from('occurrences')
+          .select('catalogNumber, locations(site_code)').eq('id', photo.occurrenceId).maybeSingle();
+        if (error || !occurrence?.catalogNumber) continue;
+        const catalog = occurrence.catalogNumber;
+        const site = occurrence.locations?.site_code || 'UNKNOWN';
+        photo.mediaId ||= genUUID();
+        photo.filename = catalog + '_photo-' + pad3(photo.seq) + '.jpg';
+        photo.uploadPath = site + '/' + catalog + '/' + photo.mediaId + '/' + photo.filename;
+        await updatePhotoIDB(photo);
+      }
+
+      const { data: linked, error: lookupError } = await sb.from('media')
+        .select('id').eq('id', photo.mediaId).maybeSingle();
+      if (lookupError) continue;
+      if (!linked) {
+        const contentType = blob.type || 'image/jpeg';
+        const { error: uploadError } = await bucket.upload(photo.uploadPath, blob, { contentType, upsert: false });
+        if (uploadError) {
+          // A previous attempt may have stored this exact file before linking it.
+          const { data: existing } = await bucket.createSignedUrl(photo.uploadPath, 60);
+          if (!existing?.signedUrl) continue;
         }
         const { error: mediaError } = await sb.from('media').upsert({
           id: photo.mediaId,
           occurrence_id: photo.occurrenceId,
-          storage_path: photo.storagePath,
+          storage_path: photo.uploadPath,
           filename: photo.filename,
           sequence_number: photo.seq,
-          media_type: 'image/jpeg',
-          created_by: currentUser.id
+          media_type: contentType,
+          created_by: userId
         }, { onConflict: 'id', ignoreDuplicates: true });
-        if (!mediaError) await deletePhotoIDB(photo.id);
+        if (mediaError) continue;
       }
-    } catch (e) { /* keep for next sync */ }
+      await deletePhotoIDB(photo.id);
+      synced++;
+    } catch (error) {
+      console.warn('Photo remains queued for sync', error);
+    }
   }
+  return synced;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2771,10 +2807,12 @@ async function saveOccurrence() {
 
   let photoIds = [];
   try {
-    photoIds = await queueSpecimenPhotos(occId, locationId, catalogNumber);
+    photoIds = await queueSpecimenPhotos(occId, catalogNumber);
     setQueue([...getQueue().filter(item => item.localId !== occId), ...writes]);
   } catch (error) {
-    for (const id of photoIds) void deletePhotoIDB(id);
+    for (const id of photoIds) {
+      await deletePhotoIDB(id).catch(error => console.warn('Could not remove an uncommitted photo', error));
+    }
     errEl.textContent = 'Unable to save on this device. Keep this form open and try again.';
     errEl.style.display = 'block';
     return;
@@ -2852,8 +2890,6 @@ async function syncQueuedChanges() {
           const realCat = await generateCatalogNumber(payload.location_id, counters);
           if (realCat) {
             payload.catalogNumber = realCat;
-            // Repath any photos queued under this occurrence to the real number.
-            await assignPhotoPaths(payload.id, payload.location_id, realCat);
           }
         }
         // Strip app-only flags that aren't real DB columns.
@@ -2881,23 +2917,9 @@ async function syncQueuedChanges() {
     } catch (e) { /* skip this item, retry next time */ }
   }
 
-  await syncPendingPhotos();
+  synced += await syncPendingPhotos(session.user.id);
   updateOnlineBadge();
   return synced;
-}
-
-// Resolve queued photos (stored offline without a path) to their real
-// storage path once the owning occurrence has a catalog number.
-async function assignPhotoPaths(occurrenceId, locationId, catalogNumber) {
-  const loc = locationsCache.find(l => l.id === locationId);
-  const siteCode = loc?.site_code || 'UNKNOWN';
-  const photos = await getAllPhotosIDB();
-  for (const p of photos) {
-    if (p.occurrenceId !== occurrenceId || !p.pending) continue;
-    const filename = `${catalogNumber}_photo-${pad3(p.seq)}.jpg`;
-    const storagePath = `${siteCode}/${catalogNumber}/${filename}`;
-    await updatePhotoIDB({ ...p, filename, storagePath, catalogNumber, pending: false });
-  }
 }
 
 async function manualSync() {
