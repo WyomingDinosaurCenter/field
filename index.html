@@ -2136,7 +2136,13 @@ function openOccurrenceForm(occurrenceId) {
   document.getElementById('photo-grid').innerHTML = '';
   document.getElementById('occ-form-error').style.display = 'none';
   document.getElementById('occ-form-success').style.display = 'none';
-  document.getElementById('custody-section').style.display = 'none';
+  const isNewSpecimen = !occurrenceId;
+  document.getElementById('custody-section').style.display = isNewSpecimen ? 'block' : 'none';
+  document.getElementById('body-custody').classList.toggle('open', isNewSpecimen);
+  document.getElementById('chevron-custody').classList.toggle('open', isNewSpecimen);
+  document.getElementById('custody-list').textContent = isNewSpecimen
+    ? 'Saving creates a Collected event using Recorded By as the handler.'
+    : '';
 
   // Build chip groups
   buildChips('chips-pre-dep', CONDITION_OPTIONS);
