@@ -359,7 +359,7 @@
   }
   .back-btn svg { width: 16px; height: 16px; }
   .form-section { margin-bottom: 4px; }
-  [data-hide-for-fragment][hidden] { display: none; }
+  [data-hide-for-fragment-or-tooth][hidden] { display: none; }
   .gps-coords { font-size: .78rem; color: var(--text-dim); margin-top: 4px; font-family: monospace; }
   .spinner {
     display: inline-block; width: 18px; height: 18px;
@@ -656,7 +656,7 @@
               </select>
             </div>
           </div>
-          <div class="form-row" data-hide-for-fragment style="margin-top:12px;">
+          <div class="form-row" data-hide-for-fragment-or-tooth style="margin-top:12px;">
             <div class="form-group">
               <label class="form-label">Member</label>
               <input type="text" id="occ-member" class="form-input" placeholder="e.g. Brushy Basin">
@@ -713,7 +713,7 @@
             </select>
             <input type="text" id="occ-element-other" class="form-input" placeholder="Describe element…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" data-hide-for-fragment style="margin-top:12px;">
+          <div class="form-group" data-hide-for-fragment-or-tooth style="margin-top:12px;">
             <label class="form-label">Element Side</label>
             <div class="check-group">
               <label class="check-label"><input type="checkbox" id="occ-side-l"> Left</label>
@@ -793,7 +793,7 @@
       </div>
 
       <!-- ORIENTATION & MEASUREMENTS -->
-      <div class="form-section" data-hide-for-fragment>
+      <div class="form-section" data-hide-for-fragment-or-tooth>
         <div class="section-header" onclick="toggleSection('orientation')">
           <span class="section-title">Orientation &amp; Measurements</span>
           <span class="section-chevron" id="chevron-orientation">›</span>
@@ -839,7 +839,7 @@
         </div>
         <div class="section-body" id="body-radial">
           <div id="radial-points-container"></div>
-          <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn" data-hide-for-fragment>
+          <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn" data-hide-for-fragment-or-tooth>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             Add Point
           </button>
@@ -912,7 +912,7 @@
               <input type="text" id="occ-placed-on-map-by" class="form-input" placeholder="Name">
             </div>
           </div>
-          <div class="form-group" data-hide-for-fragment style="margin-top:12px;">
+          <div class="form-group" data-hide-for-fragment-or-tooth style="margin-top:12px;">
             <label class="form-label">Ready for Removal</label>
             <div class="toggle-group" id="occ-ready-removal">
               <button class="toggle-opt" data-val="Yes" onclick="setToggle('occ-ready-removal','Yes')">Yes</button>
@@ -2198,11 +2198,11 @@ async function generateCatalogNumber(locationId, counters) {
 let radialPointLimit = 4;
 
 function openOccurrenceForm(occurrenceId, specimenType) {
-  const isNewFragment = !occurrenceId && specimenType === 'Fragment';
-  document.querySelectorAll('[data-hide-for-fragment]').forEach(element => {
-    element.hidden = isNewFragment;
+  const isNewFragmentOrTooth = !occurrenceId && (specimenType === 'Fragment' || specimenType === 'Tooth');
+  document.querySelectorAll('[data-hide-for-fragment-or-tooth]').forEach(element => {
+    element.hidden = isNewFragmentOrTooth;
   });
-  radialPointLimit = isNewFragment ? 1 : 4;
+  radialPointLimit = isNewFragmentOrTooth ? 1 : 4;
   editingOccurrenceId = occurrenceId;
   pendingPhotos = [];
   radialPointCount = 0;
