@@ -1592,9 +1592,10 @@ function getToggle(groupId) {
 const CONDITION_OPTIONS = ['Unbroken','Broken','Shattered','Weathered','Abraded','Eroded','Distorted','Compressed','Encrusted','Oxidized','Pyritized','Pathologic','Other'];
 const CHEMICALS_OPTIONS = ['None','Thin Cyano','Thick Cyano','Accelerator','Paraloid B-72','Acetone'];
 const BLOCK_JACKET_CHEMICALS = [...CHEMICALS_OPTIONS, '5-min Apoxy'];
-const PREP_OPTIONS = ['Plaster','Foam','Tissue','Vinac','Butvar','Other'];
+const PREP_MATERIALS = ['Plaster','Foam','Tissue','Vinac','Butvar'];
+const PREP_OPTIONS = [...PREP_MATERIALS, 'Other'];
 const BLOCK_JACKET_MATERIALS = ['Wood', 'Burlap', 'Rope', 'Metal'];
-const BLOCK_JACKET_PREP_OPTIONS = [...PREP_OPTIONS, ...BLOCK_JACKET_MATERIALS];
+const BLOCK_JACKET_PREP_OPTIONS = [...PREP_MATERIALS, ...BLOCK_JACKET_MATERIALS, 'Other'];
 
 // ── Paleontological reference data ──────────────────────────
 const PALEO_DATA = {
