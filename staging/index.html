@@ -1152,7 +1152,12 @@ function getCachedOccurrences(siteId) {
   // Overlay queued (unsynced) occurrences for this site so they show immediately
   getQueue()
     .filter(q => q.table === 'occurrences' && q.data && q.data.location_id === siteId)
-    .forEach(q => { byId[q.data.id] = { ...byId[q.data.id], ...q.data }; });
+    .forEach(q => {
+      byId[q.data.id] = {
+        ...byId[q.data.id], ...q.data,
+        catalogSpecimenType: q.catalogSpecimenType || (q.blockJacketCatalog ? 'Block/Jacket' : undefined)
+      };
+    });
   return Object.values(byId).sort((a, b) =>
     String(b.created_at || '').localeCompare(String(a.created_at || '')));
 }
@@ -2135,6 +2140,19 @@ async function loadOccurrences(append = false) {
   renderOccurrenceCards(items, append);
 }
 
+function occurrenceTypeLabel(occ) {
+  const number = occ.catalogNumber || '';
+  const typed = /-(F|T|MS)\d{2}-\d+$/i.exec(number);
+  if (typed) return Object.keys(CATALOG_TYPE_CODES).find(type => CATALOG_TYPE_CODES[type] === typed[1].toUpperCase());
+  if (/-\d{4}-Block-\d+$/i.test(number)) return 'Block/Jacket';
+  if (/-\d{4}-\d+$/.test(number)) return 'Bone';
+  if (occ.catalog_pending && !number) {
+    const type = occ.catalogSpecimenType;
+    return type === 'Block/Jacket' || Object.hasOwn(CATALOG_TYPE_CODES, type) ? type : 'Bone';
+  }
+  return '';
+}
+
 function renderOccurrenceCards(items, append = false) {
   const container = document.getElementById('specimens-list');
   const html = items.map(occ => `
@@ -2143,7 +2161,7 @@ function renderOccurrenceCards(items, append = false) {
         <div style="flex:1;min-width:0;">
           <div class="card-title">${occ.catalogNumber || (occ.catalog_pending ? '<span style="opacity:.7;font-style:italic;">Pending — # on sync</span>' : '—')}</div>
           <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element.replaceAll('&', '&amp;').replaceAll('<', '&lt;') : ''}</div>
-          <div class="card-meta">${fmtDate(occ.eventDate)}${occ.locations ? ' · '+occ.locations.site_code : ''}</div>
+          <div class="card-meta">${[fmtDate(occ.eventDate), occ.locations?.site_code, occurrenceTypeLabel(occ)].filter(Boolean).join(' · ')}</div>
         </div>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:18px;height:18px;color:var(--text-dim);flex-shrink:0;margin-top:3px;"><polyline points="9 18 15 12 9 6"/></svg>
       </div>
