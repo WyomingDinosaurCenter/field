@@ -2174,7 +2174,7 @@ function renderOccurrenceCards(items, append = false) {
 // Generate the next sequential catalog number for a site by querying the live DB.
 // Only meaningful online. `counters` is an optional {prefix: lastAssignedNum} map
 // used during batch sync so multiple pending records don't collide on the same number.
-async function generateCatalogNumber(locationId, counters) {
+async function generateCatalogNumber(locationId, counters, isBlockJacket = false) {
   const loc = locationsCache.find(l => l.id === locationId);
   if (!loc) return null;
   const siteCode = loc.site_code;
@@ -2187,22 +2187,18 @@ async function generateCatalogNumber(locationId, counters) {
     .like('catalogNumber', `${prefix}%`);
 
   let maxNum = 0;
-  (data || []).forEach(row => {
-    if (row.catalogNumber) {
-      const parts = row.catalogNumber.split('-');
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    }
-  });
+  function countCatalogNumber(catalogNumber) {
+    if (!catalogNumber?.startsWith(prefix)) return;
+    const suffix = catalogNumber.slice(prefix.length);
+    const match = /^(?:Block-)?(\d+)$/.exec(suffix);
+    if (match) maxNum = Math.max(maxNum, Number(match[1]));
+  }
+  (data || []).forEach(row => countCatalogNumber(row.catalogNumber));
 
   // Also check local queue (records still waiting to sync)
   const q = getQueue();
   q.forEach(item => {
-    if (item.table === 'occurrences' && item.data.catalogNumber && item.data.catalogNumber.startsWith(prefix)) {
-      const parts = item.data.catalogNumber.split('-');
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    }
+    if (item.table === 'occurrences') countCatalogNumber(item.data.catalogNumber);
   });
 
   // Respect numbers already handed out earlier in this same sync batch
@@ -2210,7 +2206,27 @@ async function generateCatalogNumber(locationId, counters) {
 
   const next = maxNum + 1;
   if (counters) counters[prefix] = next;
-  return `${prefix}${pad3(next)}`;
+  return `${prefix}${isBlockJacket ? 'Block-' : ''}${pad3(next)}`;
+}
+
+let catalogRequest = 0;
+
+async function updateNewCatalogNumber(locationId) {
+  const request = ++catalogRequest;
+  const display = document.getElementById('occ-catalog-display');
+  const input = document.getElementById('occ-catalog-number');
+  input.value = '';
+  if (!navigator.onLine) {
+    display.textContent = 'Pending — assigned on sync';
+    return;
+  }
+
+  display.textContent = 'Generating…';
+  const isBlockJacket = !document.getElementById('occ-layers-created').closest('[data-block-jacket-only]').hidden;
+  const catalogNumber = await generateCatalogNumber(locationId, undefined, isBlockJacket);
+  if (request !== catalogRequest || document.getElementById('occ-location-id').value !== locationId) return;
+  input.value = catalogNumber || '';
+  display.textContent = catalogNumber || '—';
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2243,6 +2259,7 @@ function addBlockDiscovery() {
 }
 
 function openOccurrenceForm(occurrenceId, specimenType) {
+  catalogRequest++;
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
   document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket]').forEach(element => {
@@ -2338,19 +2355,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
     // Set site from active selection and auto-generate catalog number
     document.getElementById('occ-location-id').value = activeSiteId || '';
     document.getElementById('occ-site-display').textContent = activeLoc ? `${activeLoc.site_code}${activeLoc.site_name ? ' — '+activeLoc.site_name : ''}` : '—';
-    if (activeSiteId) {
-      if (navigator.onLine) {
-        document.getElementById('occ-catalog-display').textContent = 'Generating…';
-        generateCatalogNumber(activeSiteId).then(catNum => {
-          document.getElementById('occ-catalog-number').value = catNum || '';
-          document.getElementById('occ-catalog-display').textContent = catNum || '—';
-        });
-      } else {
-        // Offline: number is assigned when the record syncs.
-        document.getElementById('occ-catalog-number').value = '';
-        document.getElementById('occ-catalog-display').textContent = 'Pending — assigned on sync';
-      }
-    }
+    if (activeSiteId) void updateNewCatalogNumber(activeSiteId);
     // Add first radial point
     addRadialPoint();
   } else {
@@ -2523,16 +2528,7 @@ async function onLocationChange() {
   document.querySelectorAll('.radial-m1-label').forEach(el => el.textContent = m1Label + ' (cm)');
   document.querySelectorAll('.radial-m2-label').forEach(el => el.textContent = m2Label + ' (cm)');
 
-  if (!editingOccurrenceId) {
-    if (navigator.onLine) {
-      const catNum = await generateCatalogNumber(locId);
-      document.getElementById('occ-catalog-display').textContent = catNum || '—';
-      document.getElementById('occ-catalog-number').value = catNum || '';
-    } else {
-      document.getElementById('occ-catalog-display').textContent = 'Pending — assigned on sync';
-      document.getElementById('occ-catalog-number').value = '';
-    }
-  }
+  if (!editingOccurrenceId) await updateNewCatalogNumber(locId);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2896,7 +2892,11 @@ async function saveOccurrence() {
   };
   if (isNew) data.created_at = new Date().toISOString();
 
-  const specimen = { action: 'upsert', table: 'occurrences', data, localId: occId, timestamp: Date.now() };
+  const queuedSpecimen = getQueue().find(item => item.table === 'occurrences' && item.localId === occId);
+  const specimen = {
+    action: 'upsert', table: 'occurrences', data, localId: occId, timestamp: Date.now(),
+    blockJacketCatalog: catalogPending && (isNewBlockJacket || queuedSpecimen?.blockJacketCatalog === true)
+  };
   const writes = [specimen];
 
   // Chain of custody for new occurrence
@@ -2997,7 +2997,7 @@ async function syncQueuedChanges() {
 
         // Assign a real catalog number now if this record was saved offline.
         if (item.table === 'occurrences' && (payload.catalog_pending || !payload.catalogNumber)) {
-          const realCat = await generateCatalogNumber(payload.location_id, counters);
+          const realCat = await generateCatalogNumber(payload.location_id, counters, item.blockJacketCatalog);
           if (realCat) {
             payload.catalogNumber = realCat;
           }
