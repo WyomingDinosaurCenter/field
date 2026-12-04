@@ -360,7 +360,8 @@
   .back-btn svg { width: 16px; height: 16px; }
   .form-section { margin-bottom: 4px; }
   [data-hide-on-short-form][hidden], [data-hide-on-block-jacket][hidden],
-  [data-block-jacket-only][hidden] { display: none; }
+  [data-block-jacket-only][hidden], [data-hide-on-miscellaneous][hidden],
+  [data-miscellaneous-only][hidden] { display: none; }
   .repeatable-fields { display: grid; gap: 8px; margin: 8px 0; }
   .gps-coords { font-size: .78rem; color: var(--text-dim); margin-top: 4px; font-family: monospace; }
   .spinner {
@@ -687,14 +688,18 @@
           <span class="section-chevron" id="chevron-identification">›</span>
         </div>
         <div class="section-body" id="body-identification">
-          <div class="form-group">
+          <div class="form-group" data-hide-on-miscellaneous>
             <label class="form-label">Scientific Name</label>
             <select id="occ-scientific-name" class="form-select" onchange="onTaxonChange()">
               <option value="">— select formation + epoch first —</option>
             </select>
             <input type="text" id="occ-taxon-other" class="form-input" placeholder="Enter scientific name…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
+          <div class="form-group" data-miscellaneous-only hidden>
+            <label class="form-label" for="occ-misc-scientific-name">Scientific Name</label>
+            <input type="text" id="occ-misc-scientific-name" class="form-input">
+          </div>
+          <div class="form-group" data-hide-on-block-jacket data-hide-on-miscellaneous style="margin-top:12px;">
             <label class="form-label">Verbatim Element</label>
             <select id="occ-verbatim-element" class="form-select" onchange="onElementChange()">
               <option value="">— select —</option>
@@ -718,6 +723,10 @@
               <option>Ulna</option><option>Indeterminate</option><option>Other</option>
             </select>
             <input type="text" id="occ-element-other" class="form-input" placeholder="Describe element…" style="display:none;margin-top:8px;">
+          </div>
+          <div class="form-group" data-miscellaneous-only hidden style="margin-top:12px;">
+            <label class="form-label" for="occ-misc-verbatim-element">Verbatim Element</label>
+            <input type="text" id="occ-misc-verbatim-element" class="form-input">
           </div>
           <div class="form-group" data-block-jacket-only hidden style="margin-top:12px;">
             <label class="form-label" for="occ-bone-first">Verbatim Element</label>
@@ -1750,7 +1759,7 @@ function buildTaxonOptions(formation, epoch, siteTaxa) {
   let html = '';
   if (siteKnown.length > 0) {
     html += `<optgroup label="This Site">`;
-    html += siteKnown.map(t => `<option value="${t}">${t}</option>`).join('');
+    html += siteKnown.map(t => new Option(t, t).outerHTML).join('');
     html += `</optgroup>`;
     if (allTaxa.length > 0) {
       html += `<optgroup label="All Taxa">`;
@@ -2161,7 +2170,7 @@ function renderOccurrenceCards(items, append = false) {
       <div class="card-row">
         <div style="flex:1;min-width:0;">
           <div class="card-title">${occ.catalogNumber || (occ.catalog_pending ? '<span style="opacity:.7;font-style:italic;">Pending — # on sync</span>' : '—')}</div>
-          <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element.replaceAll('&', '&amp;').replaceAll('<', '&lt;') : ''}</div>
+          <div class="card-sub">${(occ.scientific_name || 'Unidentified').replaceAll('&', '&amp;').replaceAll('<', '&lt;')} ${occ.verbatim_element ? '· '+occ.verbatim_element.replaceAll('&', '&amp;').replaceAll('<', '&lt;') : ''}</div>
           <div class="card-meta">${[fmtDate(occ.eventDate), occ.locations?.site_code, occurrenceTypeLabel(occ)].filter(Boolean).join(' · ')}</div>
         </div>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:18px;height:18px;color:var(--text-dim);flex-shrink:0;margin-top:3px;"><polyline points="9 18 15 12 9 6"/></svg>
@@ -2287,9 +2296,15 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   newSpecimenType = occurrenceId ? undefined : specimenType;
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
-  document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket]').forEach(element => {
+  const isNewMiscellaneous = newSpecimenType === 'Miscellaneous';
+  document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket], [data-hide-on-miscellaneous]').forEach(element => {
     element.hidden = (useShortForm && element.hasAttribute('data-hide-on-short-form')) ||
-      (isNewBlockJacket && element.hasAttribute('data-hide-on-block-jacket'));
+      (isNewBlockJacket && element.hasAttribute('data-hide-on-block-jacket')) ||
+      (isNewMiscellaneous && element.hasAttribute('data-hide-on-miscellaneous'));
+  });
+  document.querySelectorAll('[data-miscellaneous-only]').forEach(group => {
+    group.hidden = !isNewMiscellaneous;
+    group.querySelector('input').value = '';
   });
   document.querySelectorAll('[data-block-jacket-only]').forEach(element => {
     element.hidden = !isNewBlockJacket;
@@ -2849,10 +2864,15 @@ async function saveOccurrence() {
   const occId = editingOccurrenceId || genUUID();
 
   // Resolve the scientific name, then auto-derive genus + Linnaean hierarchy.
-  const sciName = (() => { const s = document.getElementById('occ-scientific-name').value; return s === 'Other' ? (document.getElementById('occ-taxon-other').value.trim() || null) : (s || null); })();
+  const isNewMiscellaneous = newSpecimenType === 'Miscellaneous';
+  const taxon = document.getElementById('occ-scientific-name').value;
+  const sciName = (isNewMiscellaneous
+    ? document.getElementById('occ-misc-scientific-name').value.trim()
+    : (taxon === 'Other' ? document.getElementById('occ-taxon-other').value.trim() : taxon)) || null;
   const taxo = deriveTaxonomy(sciName);
   const element = document.getElementById('occ-verbatim-element').value;
   let verbatimElement = element === 'Other' ? document.getElementById('occ-element-other').value.trim() : element;
+  if (isNewMiscellaneous) verbatimElement = document.getElementById('occ-misc-verbatim-element').value.trim();
   const remarks = [document.getElementById('occ-remarks').value.trim()];
   if (isNewBlockJacket) {
     verbatimElement = Array.from(document.querySelectorAll('#occ-block-bones input'), input => input.value.trim())
