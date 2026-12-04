@@ -628,7 +628,7 @@
           </div>
           <div data-block-jacket-only hidden>
             <div id="occ-extra-discovery" class="repeatable-fields"></div>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="addBlockDiscovery()">Add Event Date / Recorded By</button>
+            <button type="button" id="occ-add-discovery" class="btn btn-ghost btn-sm" onclick="addBlockDiscovery()">Add Event Date / Recorded By</button>
           </div>
         </div>
         <hr class="section-divider">
@@ -2224,11 +2224,19 @@ function addBlockBone() {
 function addBlockDiscovery() {
   const entries = document.getElementById('occ-extra-discovery');
   entries.insertAdjacentHTML('beforeend', `
-    <div class="form-row">
-      <label class="form-group"><span class="form-label">Event Date</span><input type="date" class="form-input"></label>
-      <label class="form-group"><span class="form-label">Recorded By</span><input type="text" class="form-input" placeholder="Collector name"></label>
+    <div>
+      <div class="form-row">
+        <label class="form-group"><span class="form-label">Event Date</span><input type="date" class="form-input"></label>
+        <label class="form-group"><span class="form-label">Recorded By</span><input type="text" class="form-input" placeholder="Collector name"></label>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" aria-label="Remove Event Date / Recorded By">Remove</button>
     </div>`);
-  entries.lastElementChild.querySelector('input').focus();
+  const entry = entries.lastElementChild;
+  entry.querySelector('button').addEventListener('click', () => {
+    entry.remove();
+    document.getElementById('occ-add-discovery').focus();
+  });
+  entry.querySelector('input').focus();
 }
 
 function openOccurrenceForm(occurrenceId, specimenType) {
