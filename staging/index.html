@@ -1596,6 +1596,7 @@ function getToggle(groupId) {
 // ════════════════════════════════════════════════════════════
 const CONDITION_OPTIONS = ['Unbroken','Broken','Shattered','Weathered','Abraded','Eroded','Distorted','Compressed','Encrusted','Oxidized','Pyritized','Pathologic','Other'];
 const CHEMICALS_OPTIONS = ['None','Thin Cyano','Thick Cyano','Accelerator','Paraloid B-72','Acetone'];
+const BONE_CHEMICALS = [...CHEMICALS_OPTIONS, '5-Min Apoxy'];
 const BLOCK_JACKET_CHEMICALS = [...CHEMICALS_OPTIONS, '5-min Apoxy'];
 const PREP_MATERIALS = ['Plaster','Foam','Tissue','Vinac','Butvar'];
 const PREP_OPTIONS = [...PREP_MATERIALS, 'Other'];
@@ -2311,7 +2312,8 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   // Build chip groups
   buildChips('chips-pre-dep', CONDITION_OPTIONS);
   buildChips('chips-current-cond', CONDITION_OPTIONS);
-  buildChips('chips-chemicals', isNewBlockJacket ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS);
+  const chemicalOptions = isNewBlockJacket ? BLOCK_JACKET_CHEMICALS : (!occurrenceId && !specimenType ? BONE_CHEMICALS : CHEMICALS_OPTIONS);
+  buildChips('chips-chemicals', chemicalOptions);
   buildChips('chips-preparations', isNewBlockJacket ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS);
 
   // Reset toggles
@@ -2450,7 +2452,12 @@ async function populateOccurrenceForm(occ) {
   buildChips('chips-pre-dep', CONDITION_OPTIONS, occ.pre_depositional_condition || []);
   buildChips('chips-current-cond', CONDITION_OPTIONS, occ.current_condition || []);
   const chemicals = occ.chemicals_applied || [];
-  buildChips('chips-chemicals', chemicals.includes('5-min Apoxy') ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS, chemicals);
+  const chemicalOptions = [...CHEMICALS_OPTIONS];
+  if (chemicals.includes('5-min Apoxy')) chemicalOptions.push('5-min Apoxy');
+  if (chemicals.includes('5-Min Apoxy') || (occ.catalogNumber && occurrenceTypeLabel(occ) === 'Bone')) {
+    chemicalOptions.push('5-Min Apoxy');
+  }
+  buildChips('chips-chemicals', chemicalOptions, chemicals);
   const preparations = occ.preparations || [];
   const hasBlockJacketMaterial = BLOCK_JACKET_MATERIALS.some(material => preparations.includes(material));
   buildChips('chips-preparations', hasBlockJacketMaterial ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS, preparations);
