@@ -1593,6 +1593,8 @@ const CONDITION_OPTIONS = ['Unbroken','Broken','Shattered','Weathered','Abraded'
 const CHEMICALS_OPTIONS = ['None','Thin Cyano','Thick Cyano','Accelerator','Paraloid B-72','Acetone'];
 const BLOCK_JACKET_CHEMICALS = [...CHEMICALS_OPTIONS, '5-min Apoxy'];
 const PREP_OPTIONS = ['Plaster','Foam','Tissue','Vinac','Butvar','Other'];
+const BLOCK_JACKET_MATERIALS = ['Wood', 'Burlap', 'Rope', 'Metal'];
+const BLOCK_JACKET_PREP_OPTIONS = [...PREP_OPTIONS, ...BLOCK_JACKET_MATERIALS];
 
 // ── Paleontological reference data ──────────────────────────
 const PALEO_DATA = {
@@ -2268,7 +2270,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   buildChips('chips-pre-dep', CONDITION_OPTIONS);
   buildChips('chips-current-cond', CONDITION_OPTIONS);
   buildChips('chips-chemicals', isNewBlockJacket ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS);
-  buildChips('chips-preparations', PREP_OPTIONS);
+  buildChips('chips-preparations', isNewBlockJacket ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS);
 
   // Reset toggles
   setToggle('occ-in-situ', 'Unknown');
@@ -2419,7 +2421,9 @@ async function populateOccurrenceForm(occ) {
   buildChips('chips-current-cond', CONDITION_OPTIONS, occ.current_condition || []);
   const chemicals = occ.chemicals_applied || [];
   buildChips('chips-chemicals', chemicals.includes('5-min Apoxy') ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS, chemicals);
-  buildChips('chips-preparations', PREP_OPTIONS, occ.preparations || []);
+  const preparations = occ.preparations || [];
+  const hasBlockJacketMaterial = BLOCK_JACKET_MATERIALS.some(material => preparations.includes(material));
+  buildChips('chips-preparations', hasBlockJacketMaterial ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS, preparations);
   document.getElementById('occ-orientation').value = occ.orientation_degrees ?? '';
   document.getElementById('occ-plunge').value = occ.plunge_degrees ?? '';
   document.getElementById('occ-max-length').value = occ.max_length_cm ?? '';
