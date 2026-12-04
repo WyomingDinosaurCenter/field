@@ -214,6 +214,19 @@
   #fab:active { transform: scale(.93); }
   #fab.hidden { opacity: 0; pointer-events: none; }
 
+  #specimen-type-dialog {
+    margin: auto;
+    width: min(340px, calc(100% - 32px));
+    padding: 20px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  #specimen-type-dialog::backdrop { background: rgba(0,0,0,.55); }
+  #specimen-type-dialog form { display: grid; gap: 8px; }
+  #specimen-type-title { font-size: 1.1rem; margin-bottom: 4px; }
+
   /* ── CARDS / LISTS ── */
   .card {
     background: var(--card); border: 1px solid var(--border);
@@ -1011,7 +1024,18 @@
   </nav>
 
   <!-- FAB -->
-  <button id="fab" class="hidden" onclick="handleFAB()">+</button>
+  <button id="fab" class="hidden" aria-label="Add" onclick="handleFAB()">+</button>
+  <dialog id="specimen-type-dialog" aria-labelledby="specimen-type-title">
+    <form method="dialog">
+      <h2 id="specimen-type-title">New Specimen</h2>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType()">Bone</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Fragment')">Fragment</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Tooth')">Tooth</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Block/Jacket')">Block/Jacket</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Miscellaneous')">Miscellaneous</button>
+      <button type="submit" class="btn btn-ghost">Cancel</button>
+    </form>
+  </dialog>
 
 </div><!-- end app -->
 
@@ -1510,7 +1534,12 @@ function updateTabHighlight() {
 
 function handleFAB() {
   if (currentTab === 'sites') openLocationForm(null);
-  else if (currentTab === 'specimens') openOccurrenceForm(null);
+  else if (currentTab === 'specimens') document.getElementById('specimen-type-dialog').showModal();
+}
+
+function chooseSpecimenType(specimenType) {
+  document.getElementById('specimen-type-dialog').close();
+  openOccurrenceForm(null, specimenType);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2165,7 +2194,7 @@ async function generateCatalogNumber(locationId, counters) {
 // ════════════════════════════════════════════════════════════
 //  OCCURRENCE FORM
 // ════════════════════════════════════════════════════════════
-function openOccurrenceForm(occurrenceId) {
+function openOccurrenceForm(occurrenceId, specimenType) {
   editingOccurrenceId = occurrenceId;
   pendingPhotos = [];
   radialPointCount = 0;
@@ -2191,7 +2220,7 @@ function openOccurrenceForm(occurrenceId) {
   document.getElementById('occ-gps-display').style.display = 'none';
 
   if (!occurrenceId) {
-    document.getElementById('occ-form-title').textContent = 'New Specimen';
+    document.getElementById('occ-form-title').textContent = specimenType ? `New Specimen · ${specimenType}` : 'New Specimen';
     document.getElementById('occ-catalog-display').textContent = '— select a site first —';
     document.getElementById('occ-catalog-number').value = '';
     document.getElementById('occ-event-date').value = todayStr();
