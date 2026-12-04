@@ -359,7 +359,9 @@
   }
   .back-btn svg { width: 16px; height: 16px; }
   .form-section { margin-bottom: 4px; }
-  [data-hide-on-short-form][hidden] { display: none; }
+  [data-hide-on-short-form][hidden], [data-hide-on-block-jacket][hidden],
+  [data-block-jacket-only][hidden] { display: none; }
+  .repeatable-fields { display: grid; gap: 8px; margin: 8px 0; }
   .gps-coords { font-size: .78rem; color: var(--text-dim); margin-top: 4px; font-family: monospace; }
   .spinner {
     display: inline-block; width: 18px; height: 18px;
@@ -624,6 +626,10 @@
             <label class="form-label">Intern / Staff</label>
             <input type="text" id="occ-intern-staff" class="form-input" placeholder="Additional staff present">
           </div>
+          <div data-block-jacket-only hidden>
+            <div id="occ-extra-discovery" class="repeatable-fields"></div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="addBlockDiscovery()">Add Event Date / Recorded By</button>
+          </div>
         </div>
         <hr class="section-divider">
       </div>
@@ -656,7 +662,7 @@
               </select>
             </div>
           </div>
-          <div class="form-row" data-hide-on-short-form style="margin-top:12px;">
+          <div class="form-row" data-hide-on-short-form data-hide-on-block-jacket style="margin-top:12px;">
             <div class="form-group">
               <label class="form-label">Member</label>
               <input type="text" id="occ-member" class="form-input" placeholder="e.g. Brushy Basin">
@@ -688,7 +694,7 @@
             </select>
             <input type="text" id="occ-taxon-other" class="form-input" placeholder="Enter scientific name…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Verbatim Element</label>
             <select id="occ-verbatim-element" class="form-select" onchange="onElementChange()">
               <option value="">— select —</option>
@@ -713,7 +719,14 @@
             </select>
             <input type="text" id="occ-element-other" class="form-input" placeholder="Describe element…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" data-hide-on-short-form style="margin-top:12px;">
+          <div class="form-group" data-block-jacket-only hidden style="margin-top:12px;">
+            <label class="form-label" for="occ-bone-first">Verbatim Element</label>
+            <div id="occ-block-bones" class="repeatable-fields">
+              <input type="text" id="occ-bone-first" class="form-input" placeholder="Bone name">
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="addBlockBone()">Add Bone</button>
+          </div>
+          <div class="form-group" data-hide-on-short-form data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Element Side</label>
             <div class="check-group">
               <label class="check-label"><input type="checkbox" id="occ-side-l"> Left</label>
@@ -772,11 +785,11 @@
               <option>100%</option>
             </select>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Pre-Depositional Condition</label>
             <div class="chip-group" id="chips-pre-dep"></div>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Current Condition</label>
             <div class="chip-group" id="chips-current-cond"></div>
           </div>
@@ -787,6 +800,10 @@
           <div class="form-group" style="margin-top:12px;">
             <label class="form-label">Preparations / Packaging</label>
             <div class="chip-group" id="chips-preparations"></div>
+          </div>
+          <div class="form-group" data-block-jacket-only hidden style="margin-top:12px;">
+            <label class="form-label" for="occ-layers-created">Layers Created</label>
+            <input type="number" id="occ-layers-created" class="form-input" min="0" step="1" inputmode="numeric">
           </div>
         </div>
         <hr class="section-divider">
@@ -1574,6 +1591,7 @@ function getToggle(groupId) {
 // ════════════════════════════════════════════════════════════
 const CONDITION_OPTIONS = ['Unbroken','Broken','Shattered','Weathered','Abraded','Eroded','Distorted','Compressed','Encrusted','Oxidized','Pyritized','Pathologic','Other'];
 const CHEMICALS_OPTIONS = ['None','Thin Cyano','Thick Cyano','Accelerator','Paraloid B-72','Acetone'];
+const BLOCK_JACKET_CHEMICALS = [...CHEMICALS_OPTIONS, '5-min Apoxy'];
 const PREP_OPTIONS = ['Plaster','Foam','Tissue','Vinac','Butvar','Other'];
 
 // ── Paleontological reference data ──────────────────────────
@@ -2121,7 +2139,7 @@ function renderOccurrenceCards(items, append = false) {
       <div class="card-row">
         <div style="flex:1;min-width:0;">
           <div class="card-title">${occ.catalogNumber || (occ.catalog_pending ? '<span style="opacity:.7;font-style:italic;">Pending — # on sync</span>' : '—')}</div>
-          <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element : ''}</div>
+          <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element.replaceAll('&', '&amp;').replaceAll('<', '&lt;') : ''}</div>
           <div class="card-meta">${fmtDate(occ.eventDate)}${occ.locations ? ' · '+occ.locations.site_code : ''}</div>
         </div>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:18px;height:18px;color:var(--text-dim);flex-shrink:0;margin-top:3px;"><polyline points="9 18 15 12 9 6"/></svg>
@@ -2197,11 +2215,36 @@ async function generateCatalogNumber(locationId, counters) {
 // ════════════════════════════════════════════════════════════
 let radialPointLimit = 4;
 
+function addBlockBone() {
+  const bones = document.getElementById('occ-block-bones');
+  bones.insertAdjacentHTML('beforeend', '<input type="text" class="form-input" aria-label="Additional bone" placeholder="Bone name">');
+  bones.lastElementChild.focus();
+}
+
+function addBlockDiscovery() {
+  const entries = document.getElementById('occ-extra-discovery');
+  entries.insertAdjacentHTML('beforeend', `
+    <div class="form-row">
+      <label class="form-group"><span class="form-label">Event Date</span><input type="date" class="form-input"></label>
+      <label class="form-group"><span class="form-label">Recorded By</span><input type="text" class="form-input" placeholder="Collector name"></label>
+    </div>`);
+  entries.lastElementChild.querySelector('input').focus();
+}
+
 function openOccurrenceForm(occurrenceId, specimenType) {
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
-  document.querySelectorAll('[data-hide-on-short-form]').forEach(element => {
-    element.hidden = useShortForm;
+  const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
+  document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket]').forEach(element => {
+    element.hidden = (useShortForm && element.hasAttribute('data-hide-on-short-form')) ||
+      (isNewBlockJacket && element.hasAttribute('data-hide-on-block-jacket'));
   });
+  document.querySelectorAll('[data-block-jacket-only]').forEach(element => {
+    element.hidden = !isNewBlockJacket;
+  });
+  document.querySelectorAll('#occ-block-bones input:not(#occ-bone-first)').forEach(input => input.remove());
+  document.getElementById('occ-bone-first').value = '';
+  document.getElementById('occ-extra-discovery').replaceChildren();
+  document.getElementById('occ-layers-created').value = '';
   radialPointLimit = useShortForm ? 1 : 4;
   editingOccurrenceId = occurrenceId;
   pendingPhotos = [];
@@ -2216,7 +2259,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   // Build chip groups
   buildChips('chips-pre-dep', CONDITION_OPTIONS);
   buildChips('chips-current-cond', CONDITION_OPTIONS);
-  buildChips('chips-chemicals', CHEMICALS_OPTIONS);
+  buildChips('chips-chemicals', isNewBlockJacket ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS);
   buildChips('chips-preparations', PREP_OPTIONS);
 
   // Reset toggles
@@ -2366,7 +2409,8 @@ async function populateOccurrenceForm(occ) {
   document.getElementById('occ-pre-dep-pct').value = occ.pre_depositional_pct || '';
   buildChips('chips-pre-dep', CONDITION_OPTIONS, occ.pre_depositional_condition || []);
   buildChips('chips-current-cond', CONDITION_OPTIONS, occ.current_condition || []);
-  buildChips('chips-chemicals', CHEMICALS_OPTIONS, occ.chemicals_applied || []);
+  const chemicals = occ.chemicals_applied || [];
+  buildChips('chips-chemicals', chemicals.includes('5-min Apoxy') ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS, chemicals);
   buildChips('chips-preparations', PREP_OPTIONS, occ.preparations || []);
   document.getElementById('occ-orientation').value = occ.orientation_degrees ?? '';
   document.getElementById('occ-plunge').value = occ.plunge_degrees ?? '';
@@ -2735,6 +2779,15 @@ async function saveOccurrence() {
     return;
   }
 
+  const layersCreated = document.getElementById('occ-layers-created');
+  const isNewBlockJacket = !layersCreated.closest('[data-block-jacket-only]').hidden;
+  if (isNewBlockJacket && !layersCreated.checkValidity()) {
+    document.getElementById('body-condition').classList.add('open');
+    document.getElementById('chevron-condition').classList.add('open');
+    layersCreated.reportValidity();
+    return;
+  }
+
   const btn = document.getElementById('save-occ-btn');
   if (btn.disabled) return;
   const saveLabel = btn.innerHTML;
@@ -2758,6 +2811,19 @@ async function saveOccurrence() {
   // Resolve the scientific name, then auto-derive genus + Linnaean hierarchy.
   const sciName = (() => { const s = document.getElementById('occ-scientific-name').value; return s === 'Other' ? (document.getElementById('occ-taxon-other').value.trim() || null) : (s || null); })();
   const taxo = deriveTaxonomy(sciName);
+  const element = document.getElementById('occ-verbatim-element').value;
+  let verbatimElement = element === 'Other' ? document.getElementById('occ-element-other').value.trim() : element;
+  const remarks = [document.getElementById('occ-remarks').value.trim()];
+  if (isNewBlockJacket) {
+    verbatimElement = Array.from(document.querySelectorAll('#occ-block-bones input'), input => input.value.trim())
+      .filter(Boolean).join('; ');
+    if (layersCreated.value !== '') remarks.push(`Layers Created: ${layersCreated.value}`);
+    document.querySelectorAll('#occ-extra-discovery .form-row').forEach(row => {
+      const [date, recorder] = row.querySelectorAll('input');
+      const details = [date.value && `Event Date: ${date.value}`, recorder.value.trim() && `Recorded By: ${recorder.value.trim()}`].filter(Boolean);
+      if (details.length) remarks.push(details.join(' | '));
+    });
+  }
 
   const data = {
     id: occId,
@@ -2773,7 +2839,7 @@ async function saveOccurrence() {
     intern_staff: document.getElementById('occ-intern-staff').value.trim() || null,
     scientific_name: sciName,
     ...taxo,
-    verbatim_element: (() => { const s = document.getElementById('occ-verbatim-element').value; return s === 'Other' ? (document.getElementById('occ-element-other').value.trim() || null) : (s || null); })(),
+    verbatim_element: verbatimElement || null,
     element_side: elementSide || null,
     element_remarks: document.getElementById('occ-element-remarks').value.trim() || null,
     in_situ: getToggle('occ-in-situ'),
@@ -2796,7 +2862,7 @@ async function saveOccurrence() {
     bed: document.getElementById('occ-bed').value.trim() || null,
     earliest_epoch_or_lowest_series: document.getElementById('occ-epoch').value.trim() || null,
     associated_occurrences: document.getElementById('occ-associated').value.trim() || null,
-    occurrence_remarks: document.getElementById('occ-remarks').value.trim() || null,
+    occurrence_remarks: remarks.filter(Boolean).join('\n') || null,
     decimal_latitude: parseFloat(document.getElementById('occ-lat').value) || null,
     decimal_longitude: parseFloat(document.getElementById('occ-lng').value) || null,
     verbatim_coordinates: document.getElementById('occ-verbatim-coords').value || null,
