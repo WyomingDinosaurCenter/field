@@ -2172,28 +2172,32 @@ function renderOccurrenceCards(items, append = false) {
 //  CATALOG NUMBER GENERATION
 // ════════════════════════════════════════════════════════════
 // Generate the next sequential catalog number for a site by querying the live DB.
-// Only meaningful online. `counters` is an optional {prefix: lastAssignedNum} map
+const CATALOG_TYPE_CODES = { Fragment: 'F', Tooth: 'T', Miscellaneous: 'MS' };
+
+// Only meaningful online. `counters` is an optional {siteYear: lastAssignedNum} map
 // used during batch sync so multiple pending records don't collide on the same number.
-async function generateCatalogNumber(locationId, counters, isBlockJacket = false) {
+async function generateCatalogNumber(locationId, counters, specimenType) {
   const loc = locationsCache.find(l => l.id === locationId);
   if (!loc) return null;
   const siteCode = loc.site_code;
-  const year = new Date().getFullYear();
-  const prefix = `${siteCode}-${year}-`;
-
-  const { data } = await sb.from('occurrences')
-    .select('catalogNumber')
-    .eq('location_id', locationId)
-    .like('catalogNumber', `${prefix}%`);
+  const year = String(new Date().getFullYear());
+  const standardPrefix = `${siteCode}-${year}-`;
+  const typedPrefixes = Object.fromEntries(Object.entries(CATALOG_TYPE_CODES).map(([type, code]) =>
+    [type, `${siteCode}-${code}${year.slice(-2)}-`]));
+  const blockPrefix = `${standardPrefix}Block-`;
+  const prefixes = [blockPrefix, standardPrefix, ...Object.values(typedPrefixes)];
+  const results = await Promise.all([standardPrefix, ...Object.values(typedPrefixes)].map(prefix =>
+    sb.from('occurrences').select('catalogNumber').eq('location_id', locationId).like('catalogNumber', `${prefix}%`)));
+  if (results.some(result => result.error)) return null;
 
   let maxNum = 0;
   function countCatalogNumber(catalogNumber) {
-    if (!catalogNumber?.startsWith(prefix)) return;
+    const prefix = prefixes.find(prefix => catalogNumber?.startsWith(prefix));
+    if (!prefix) return;
     const suffix = catalogNumber.slice(prefix.length);
-    const match = /^(?:Block-)?(\d+)$/.exec(suffix);
-    if (match) maxNum = Math.max(maxNum, Number(match[1]));
+    if (/^\d+$/.test(suffix)) maxNum = Math.max(maxNum, Number(suffix));
   }
-  (data || []).forEach(row => countCatalogNumber(row.catalogNumber));
+  results.forEach(({ data }) => (data || []).forEach(row => countCatalogNumber(row.catalogNumber)));
 
   // Also check local queue (records still waiting to sync)
   const q = getQueue();
@@ -2202,14 +2206,16 @@ async function generateCatalogNumber(locationId, counters, isBlockJacket = false
   });
 
   // Respect numbers already handed out earlier in this same sync batch
-  if (counters && (counters[prefix] || 0) > maxNum) maxNum = counters[prefix];
+  if (counters && (counters[standardPrefix] || 0) > maxNum) maxNum = counters[standardPrefix];
 
   const next = maxNum + 1;
-  if (counters) counters[prefix] = next;
-  return `${prefix}${isBlockJacket ? 'Block-' : ''}${pad3(next)}`;
+  if (counters) counters[standardPrefix] = next;
+  const prefix = specimenType === 'Block/Jacket' ? blockPrefix : (typedPrefixes[specimenType] || standardPrefix);
+  return `${prefix}${pad3(next)}`;
 }
 
 let catalogRequest = 0;
+let newSpecimenType;
 
 async function updateNewCatalogNumber(locationId) {
   const request = ++catalogRequest;
@@ -2222,8 +2228,7 @@ async function updateNewCatalogNumber(locationId) {
   }
 
   display.textContent = 'Generating…';
-  const isBlockJacket = !document.getElementById('occ-layers-created').closest('[data-block-jacket-only]').hidden;
-  const catalogNumber = await generateCatalogNumber(locationId, undefined, isBlockJacket);
+  const catalogNumber = await generateCatalogNumber(locationId, undefined, newSpecimenType);
   if (request !== catalogRequest || document.getElementById('occ-location-id').value !== locationId) return;
   input.value = catalogNumber || '';
   display.textContent = catalogNumber || '—';
@@ -2260,6 +2265,7 @@ function addBlockDiscovery() {
 
 function openOccurrenceForm(occurrenceId, specimenType) {
   catalogRequest++;
+  newSpecimenType = occurrenceId ? undefined : specimenType;
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
   document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket]').forEach(element => {
@@ -2895,7 +2901,9 @@ async function saveOccurrence() {
   const queuedSpecimen = getQueue().find(item => item.table === 'occurrences' && item.localId === occId);
   const specimen = {
     action: 'upsert', table: 'occurrences', data, localId: occId, timestamp: Date.now(),
-    blockJacketCatalog: catalogPending && (isNewBlockJacket || queuedSpecimen?.blockJacketCatalog === true)
+    catalogSpecimenType: catalogPending
+      ? (newSpecimenType || queuedSpecimen?.catalogSpecimenType || (queuedSpecimen?.blockJacketCatalog ? 'Block/Jacket' : undefined))
+      : undefined
   };
   const writes = [specimen];
 
@@ -2997,10 +3005,10 @@ async function syncQueuedChanges() {
 
         // Assign a real catalog number now if this record was saved offline.
         if (item.table === 'occurrences' && (payload.catalog_pending || !payload.catalogNumber)) {
-          const realCat = await generateCatalogNumber(payload.location_id, counters, item.blockJacketCatalog);
-          if (realCat) {
-            payload.catalogNumber = realCat;
-          }
+          const specimenType = item.catalogSpecimenType || (item.blockJacketCatalog ? 'Block/Jacket' : undefined);
+          const realCat = await generateCatalogNumber(payload.location_id, counters, specimenType);
+          if (!realCat) continue;
+          payload.catalogNumber = realCat;
         }
         // Strip app-only flags that aren't real DB columns.
         delete payload.catalog_pending;
