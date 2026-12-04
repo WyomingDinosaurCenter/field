@@ -214,6 +214,19 @@
   #fab:active { transform: scale(.93); }
   #fab.hidden { opacity: 0; pointer-events: none; }
 
+  #specimen-type-dialog {
+    margin: auto;
+    width: min(340px, calc(100% - 32px));
+    padding: 20px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  #specimen-type-dialog::backdrop { background: rgba(0,0,0,.55); }
+  #specimen-type-dialog form { display: grid; gap: 8px; }
+  #specimen-type-title { font-size: 1.1rem; margin-bottom: 4px; }
+
   /* ── CARDS / LISTS ── */
   .card {
     background: var(--card); border: 1px solid var(--border);
@@ -346,6 +359,9 @@
   }
   .back-btn svg { width: 16px; height: 16px; }
   .form-section { margin-bottom: 4px; }
+  [data-hide-on-short-form][hidden], [data-hide-on-block-jacket][hidden],
+  [data-block-jacket-only][hidden] { display: none; }
+  .repeatable-fields { display: grid; gap: 8px; margin: 8px 0; }
   .gps-coords { font-size: .78rem; color: var(--text-dim); margin-top: 4px; font-family: monospace; }
   .spinner {
     display: inline-block; width: 18px; height: 18px;
@@ -610,6 +626,10 @@
             <label class="form-label">Intern / Staff</label>
             <input type="text" id="occ-intern-staff" class="form-input" placeholder="Additional staff present">
           </div>
+          <div data-block-jacket-only hidden>
+            <div id="occ-extra-discovery" class="repeatable-fields"></div>
+            <button type="button" id="occ-add-discovery" class="btn btn-ghost btn-sm" onclick="addBlockDiscovery()">Add Event Date / Recorded By</button>
+          </div>
         </div>
         <hr class="section-divider">
       </div>
@@ -642,7 +662,7 @@
               </select>
             </div>
           </div>
-          <div class="form-row" style="margin-top:12px;">
+          <div class="form-row" data-hide-on-short-form data-hide-on-block-jacket style="margin-top:12px;">
             <div class="form-group">
               <label class="form-label">Member</label>
               <input type="text" id="occ-member" class="form-input" placeholder="e.g. Brushy Basin">
@@ -674,7 +694,7 @@
             </select>
             <input type="text" id="occ-taxon-other" class="form-input" placeholder="Enter scientific name…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Verbatim Element</label>
             <select id="occ-verbatim-element" class="form-select" onchange="onElementChange()">
               <option value="">— select —</option>
@@ -699,7 +719,14 @@
             </select>
             <input type="text" id="occ-element-other" class="form-input" placeholder="Describe element…" style="display:none;margin-top:8px;">
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-block-jacket-only hidden style="margin-top:12px;">
+            <label class="form-label" for="occ-bone-first">Verbatim Element</label>
+            <div id="occ-block-bones" class="repeatable-fields">
+              <input type="text" id="occ-bone-first" class="form-input" placeholder="Catalog Number &amp; Element">
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="addBlockBone()">Add Bone</button>
+          </div>
+          <div class="form-group" data-hide-on-short-form data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Element Side</label>
             <div class="check-group">
               <label class="check-label"><input type="checkbox" id="occ-side-l"> Left</label>
@@ -758,11 +785,11 @@
               <option>100%</option>
             </select>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Pre-Depositional Condition</label>
             <div class="chip-group" id="chips-pre-dep"></div>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-block-jacket style="margin-top:12px;">
             <label class="form-label">Current Condition</label>
             <div class="chip-group" id="chips-current-cond"></div>
           </div>
@@ -774,12 +801,16 @@
             <label class="form-label">Preparations / Packaging</label>
             <div class="chip-group" id="chips-preparations"></div>
           </div>
+          <div class="form-group" data-block-jacket-only hidden style="margin-top:12px;">
+            <label class="form-label" for="occ-layers-created">Layers Created</label>
+            <input type="number" id="occ-layers-created" class="form-input" min="0" step="1" inputmode="numeric">
+          </div>
         </div>
         <hr class="section-divider">
       </div>
 
       <!-- ORIENTATION & MEASUREMENTS -->
-      <div class="form-section">
+      <div class="form-section" data-hide-on-short-form>
         <div class="section-header" onclick="toggleSection('orientation')">
           <span class="section-title">Orientation &amp; Measurements</span>
           <span class="section-chevron" id="chevron-orientation">›</span>
@@ -825,7 +856,7 @@
         </div>
         <div class="section-body" id="body-radial">
           <div id="radial-points-container"></div>
-          <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn">
+          <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn" data-hide-on-short-form>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             Add Point
           </button>
@@ -898,7 +929,7 @@
               <input type="text" id="occ-placed-on-map-by" class="form-input" placeholder="Name">
             </div>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-short-form style="margin-top:12px;">
             <label class="form-label">Ready for Removal</label>
             <div class="toggle-group" id="occ-ready-removal">
               <button class="toggle-opt" data-val="Yes" onclick="setToggle('occ-ready-removal','Yes')">Yes</button>
@@ -1011,7 +1042,18 @@
   </nav>
 
   <!-- FAB -->
-  <button id="fab" class="hidden" onclick="handleFAB()">+</button>
+  <button id="fab" class="hidden" aria-label="Add" onclick="handleFAB()">+</button>
+  <dialog id="specimen-type-dialog" aria-labelledby="specimen-type-title">
+    <form method="dialog">
+      <h2 id="specimen-type-title">New Specimen</h2>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType()">Bone</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Fragment')">Fragment</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Tooth')">Tooth</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Block/Jacket')">Block/Jacket</button>
+      <button type="button" class="btn btn-secondary" onclick="chooseSpecimenType('Miscellaneous')">Miscellaneous</button>
+      <button type="submit" class="btn btn-ghost">Cancel</button>
+    </form>
+  </dialog>
 
 </div><!-- end app -->
 
@@ -1110,7 +1152,12 @@ function getCachedOccurrences(siteId) {
   // Overlay queued (unsynced) occurrences for this site so they show immediately
   getQueue()
     .filter(q => q.table === 'occurrences' && q.data && q.data.location_id === siteId)
-    .forEach(q => { byId[q.data.id] = { ...byId[q.data.id], ...q.data }; });
+    .forEach(q => {
+      byId[q.data.id] = {
+        ...byId[q.data.id], ...q.data,
+        catalogSpecimenType: q.catalogSpecimenType || (q.blockJacketCatalog ? 'Block/Jacket' : undefined)
+      };
+    });
   return Object.values(byId).sort((a, b) =>
     String(b.created_at || '').localeCompare(String(a.created_at || '')));
 }
@@ -1510,7 +1557,12 @@ function updateTabHighlight() {
 
 function handleFAB() {
   if (currentTab === 'sites') openLocationForm(null);
-  else if (currentTab === 'specimens') openOccurrenceForm(null);
+  else if (currentTab === 'specimens') document.getElementById('specimen-type-dialog').showModal();
+}
+
+function chooseSpecimenType(specimenType) {
+  document.getElementById('specimen-type-dialog').close();
+  openOccurrenceForm(null, specimenType);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -1544,7 +1596,11 @@ function getToggle(groupId) {
 // ════════════════════════════════════════════════════════════
 const CONDITION_OPTIONS = ['Unbroken','Broken','Shattered','Weathered','Abraded','Eroded','Distorted','Compressed','Encrusted','Oxidized','Pyritized','Pathologic','Other'];
 const CHEMICALS_OPTIONS = ['None','Thin Cyano','Thick Cyano','Accelerator','Paraloid B-72','Acetone'];
-const PREP_OPTIONS = ['Plaster','Foam','Tissue','Vinac','Butvar','Other'];
+const BLOCK_JACKET_CHEMICALS = [...CHEMICALS_OPTIONS, '5-min Apoxy'];
+const PREP_MATERIALS = ['Plaster','Foam','Tissue','Vinac','Butvar'];
+const PREP_OPTIONS = [...PREP_MATERIALS, 'Other'];
+const BLOCK_JACKET_MATERIALS = ['Wood', 'Burlap', 'Rope', 'Metal'];
+const BLOCK_JACKET_PREP_OPTIONS = [...PREP_MATERIALS, ...BLOCK_JACKET_MATERIALS, 'Other'];
 
 // ── Paleontological reference data ──────────────────────────
 const PALEO_DATA = {
@@ -2084,6 +2140,19 @@ async function loadOccurrences(append = false) {
   renderOccurrenceCards(items, append);
 }
 
+function occurrenceTypeLabel(occ) {
+  const number = occ.catalogNumber || '';
+  const typed = /-(F|T|MS)\d{2}-\d+$/i.exec(number);
+  if (typed) return Object.keys(CATALOG_TYPE_CODES).find(type => CATALOG_TYPE_CODES[type] === typed[1].toUpperCase());
+  if (/-\d{4}-Block-\d+$/i.test(number)) return 'Block/Jacket';
+  if (/-\d{4}-\d+$/.test(number)) return 'Bone';
+  if (occ.catalog_pending && !number) {
+    const type = occ.catalogSpecimenType;
+    return type === 'Block/Jacket' || Object.hasOwn(CATALOG_TYPE_CODES, type) ? type : 'Bone';
+  }
+  return '';
+}
+
 function renderOccurrenceCards(items, append = false) {
   const container = document.getElementById('specimens-list');
   const html = items.map(occ => `
@@ -2091,8 +2160,8 @@ function renderOccurrenceCards(items, append = false) {
       <div class="card-row">
         <div style="flex:1;min-width:0;">
           <div class="card-title">${occ.catalogNumber || (occ.catalog_pending ? '<span style="opacity:.7;font-style:italic;">Pending — # on sync</span>' : '—')}</div>
-          <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element : ''}</div>
-          <div class="card-meta">${fmtDate(occ.eventDate)}${occ.locations ? ' · '+occ.locations.site_code : ''}${occ.sync_status === 'local' ? ' · Pending sync' : ''}</div>
+          <div class="card-sub">${occ.scientific_name || 'Unidentified'} ${occ.verbatim_element ? '· '+occ.verbatim_element.replaceAll('&', '&amp;').replaceAll('<', '&lt;') : ''}</div>
+          <div class="card-meta">${[fmtDate(occ.eventDate), occ.locations?.site_code, occ.sync_status === 'local' ? 'Pending sync' : '', occurrenceTypeLabel(occ)].filter(Boolean).join(' · ')}</div>
         </div>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:18px;height:18px;color:var(--text-dim);flex-shrink:0;margin-top:3px;"><polyline points="9 18 15 12 9 6"/></svg>
       </div>
@@ -2121,51 +2190,114 @@ function renderOccurrenceCards(items, append = false) {
 //  CATALOG NUMBER GENERATION
 // ════════════════════════════════════════════════════════════
 // Generate the next sequential catalog number for a site by querying the live DB.
-// Only meaningful online. `counters` is an optional {prefix: lastAssignedNum} map
+const CATALOG_TYPE_CODES = { Fragment: 'F', Tooth: 'T', Miscellaneous: 'MS' };
+
+// Only meaningful online. `counters` is an optional {siteYear: lastAssignedNum} map
 // used during batch sync so multiple pending records don't collide on the same number.
-async function generateCatalogNumber(locationId, counters) {
+async function generateCatalogNumber(locationId, counters, specimenType) {
   const loc = locationsCache.find(l => l.id === locationId);
   if (!loc) return null;
   const siteCode = loc.site_code;
-  const year = new Date().getFullYear();
-  const prefix = `${siteCode}-${year}-`;
-
-  const { data } = await sb.from('occurrences')
-    .select('catalogNumber')
-    .eq('location_id', locationId)
-    .like('catalogNumber', `${prefix}%`);
+  const year = String(new Date().getFullYear());
+  const standardPrefix = `${siteCode}-${year}-`;
+  const typedPrefixes = Object.fromEntries(Object.entries(CATALOG_TYPE_CODES).map(([type, code]) =>
+    [type, `${siteCode}-${code}${year.slice(-2)}-`]));
+  const blockPrefix = `${standardPrefix}Block-`;
+  const prefixes = [blockPrefix, standardPrefix, ...Object.values(typedPrefixes)];
+  const results = await Promise.all([standardPrefix, ...Object.values(typedPrefixes)].map(prefix =>
+    sb.from('occurrences').select('catalogNumber').eq('location_id', locationId).like('catalogNumber', `${prefix}%`)));
+  if (results.some(result => result.error)) return null;
 
   let maxNum = 0;
-  (data || []).forEach(row => {
-    if (row.catalogNumber) {
-      const parts = row.catalogNumber.split('-');
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    }
-  });
+  function countCatalogNumber(catalogNumber) {
+    const prefix = prefixes.find(prefix => catalogNumber?.startsWith(prefix));
+    if (!prefix) return;
+    const suffix = catalogNumber.slice(prefix.length);
+    if (/^\d+$/.test(suffix)) maxNum = Math.max(maxNum, Number(suffix));
+  }
+  results.forEach(({ data }) => (data || []).forEach(row => countCatalogNumber(row.catalogNumber)));
 
   // Also check local queue (records still waiting to sync)
   const q = getQueue();
   q.forEach(item => {
-    if (item.table === 'occurrences' && item.data.catalogNumber && item.data.catalogNumber.startsWith(prefix)) {
-      const parts = item.data.catalogNumber.split('-');
-      const num = parseInt(parts[parts.length - 1], 10);
-      if (!isNaN(num) && num > maxNum) maxNum = num;
-    }
+    if (item.table === 'occurrences') countCatalogNumber(item.data.catalogNumber);
   });
 
   // Respect numbers already handed out earlier in this same sync batch
-  if (counters && (counters[prefix] || 0) > maxNum) maxNum = counters[prefix];
+  if (counters && (counters[standardPrefix] || 0) > maxNum) maxNum = counters[standardPrefix];
 
   const next = maxNum + 1;
-  if (counters) counters[prefix] = next;
+  if (counters) counters[standardPrefix] = next;
+  const prefix = specimenType === 'Block/Jacket' ? blockPrefix : (typedPrefixes[specimenType] || standardPrefix);
   return `${prefix}${pad3(next)}`;
+}
+
+let catalogRequest = 0;
+let newSpecimenType;
+
+async function updateNewCatalogNumber(locationId) {
+  const request = ++catalogRequest;
+  const display = document.getElementById('occ-catalog-display');
+  const input = document.getElementById('occ-catalog-number');
+  input.value = '';
+  if (!navigator.onLine) {
+    display.textContent = 'Pending — assigned on sync';
+    return;
+  }
+
+  display.textContent = 'Generating…';
+  const catalogNumber = await generateCatalogNumber(locationId, undefined, newSpecimenType);
+  if (request !== catalogRequest || document.getElementById('occ-location-id').value !== locationId) return;
+  input.value = catalogNumber || '';
+  display.textContent = catalogNumber || '—';
 }
 
 // ════════════════════════════════════════════════════════════
 //  OCCURRENCE FORM
 // ════════════════════════════════════════════════════════════
-function openOccurrenceForm(occurrenceId) {
+let radialPointLimit = 4;
+
+function addBlockBone() {
+  const bones = document.getElementById('occ-block-bones');
+  bones.insertAdjacentHTML('beforeend', '<input type="text" class="form-input" aria-label="Additional bone" placeholder="Catalog Number &amp; Element">');
+  bones.lastElementChild.focus();
+}
+
+function addBlockDiscovery() {
+  const entries = document.getElementById('occ-extra-discovery');
+  entries.insertAdjacentHTML('beforeend', `
+    <div>
+      <div class="form-row">
+        <label class="form-group"><span class="form-label">Event Date</span><input type="date" class="form-input"></label>
+        <label class="form-group"><span class="form-label">Recorded By</span><input type="text" class="form-input" placeholder="Staff present"></label>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" aria-label="Remove Event Date / Recorded By">Remove</button>
+    </div>`);
+  const entry = entries.lastElementChild;
+  entry.querySelector('button').addEventListener('click', () => {
+    entry.remove();
+    document.getElementById('occ-add-discovery').focus();
+  });
+  entry.querySelector('input').focus();
+}
+
+function openOccurrenceForm(occurrenceId, specimenType) {
+  catalogRequest++;
+  newSpecimenType = occurrenceId ? undefined : specimenType;
+  const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
+  const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
+  document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket]').forEach(element => {
+    element.hidden = (useShortForm && element.hasAttribute('data-hide-on-short-form')) ||
+      (isNewBlockJacket && element.hasAttribute('data-hide-on-block-jacket'));
+  });
+  document.querySelectorAll('[data-block-jacket-only]').forEach(element => {
+    element.hidden = !isNewBlockJacket;
+  });
+  document.querySelectorAll('#occ-block-bones input:not(#occ-bone-first)').forEach(input => input.remove());
+  document.getElementById('occ-bone-first').value = '';
+  document.getElementById('occ-extra-discovery').replaceChildren();
+  document.getElementById('occ-layers-created').value = '';
+  radialPointLimit = useShortForm ? 1 : 4;
   editingOccurrenceId = occurrenceId;
   pendingPhotos = [];
   radialPointCount = 0;
@@ -2185,8 +2317,8 @@ function openOccurrenceForm(occurrenceId) {
   // Build chip groups
   buildChips('chips-pre-dep', CONDITION_OPTIONS);
   buildChips('chips-current-cond', CONDITION_OPTIONS);
-  buildChips('chips-chemicals', CHEMICALS_OPTIONS);
-  buildChips('chips-preparations', PREP_OPTIONS);
+  buildChips('chips-chemicals', isNewBlockJacket ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS);
+  buildChips('chips-preparations', isNewBlockJacket ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS);
 
   // Reset toggles
   setToggle('occ-in-situ', 'Unknown');
@@ -2197,7 +2329,7 @@ function openOccurrenceForm(occurrenceId) {
   document.getElementById('occ-gps-display').style.display = 'none';
 
   if (!occurrenceId) {
-    document.getElementById('occ-form-title').textContent = 'New Specimen';
+    document.getElementById('occ-form-title').textContent = specimenType ? `New Specimen · ${specimenType}` : 'New Specimen';
     document.getElementById('occ-catalog-display').textContent = '— select a site first —';
     document.getElementById('occ-catalog-number').value = '';
     document.getElementById('occ-event-date').value = todayStr();
@@ -2253,19 +2385,7 @@ function openOccurrenceForm(occurrenceId) {
     // Set site from active selection and auto-generate catalog number
     document.getElementById('occ-location-id').value = activeSiteId || '';
     document.getElementById('occ-site-display').textContent = activeLoc ? `${activeLoc.site_code}${activeLoc.site_name ? ' — '+activeLoc.site_name : ''}` : '—';
-    if (activeSiteId) {
-      if (navigator.onLine) {
-        document.getElementById('occ-catalog-display').textContent = 'Generating…';
-        generateCatalogNumber(activeSiteId).then(catNum => {
-          document.getElementById('occ-catalog-number').value = catNum || '';
-          document.getElementById('occ-catalog-display').textContent = catNum || '—';
-        });
-      } else {
-        // Offline: number is assigned when the record syncs.
-        document.getElementById('occ-catalog-number').value = '';
-        document.getElementById('occ-catalog-display').textContent = 'Pending — assigned on sync';
-      }
-    }
+    if (activeSiteId) void updateNewCatalogNumber(activeSiteId);
     // Add first radial point
     addRadialPoint();
   } else {
@@ -2335,8 +2455,11 @@ async function populateOccurrenceForm(occ) {
   document.getElementById('occ-pre-dep-pct').value = occ.pre_depositional_pct || '';
   buildChips('chips-pre-dep', CONDITION_OPTIONS, occ.pre_depositional_condition || []);
   buildChips('chips-current-cond', CONDITION_OPTIONS, occ.current_condition || []);
-  buildChips('chips-chemicals', CHEMICALS_OPTIONS, occ.chemicals_applied || []);
-  buildChips('chips-preparations', PREP_OPTIONS, occ.preparations || []);
+  const chemicals = occ.chemicals_applied || [];
+  buildChips('chips-chemicals', chemicals.includes('5-min Apoxy') ? BLOCK_JACKET_CHEMICALS : CHEMICALS_OPTIONS, chemicals);
+  const preparations = occ.preparations || [];
+  const hasBlockJacketMaterial = BLOCK_JACKET_MATERIALS.some(material => preparations.includes(material));
+  buildChips('chips-preparations', hasBlockJacketMaterial ? BLOCK_JACKET_PREP_OPTIONS : PREP_OPTIONS, preparations);
   document.getElementById('occ-orientation').value = occ.orientation_degrees ?? '';
   document.getElementById('occ-plunge').value = occ.plunge_degrees ?? '';
   document.getElementById('occ-max-length').value = occ.max_length_cm ?? '';
@@ -2435,16 +2558,7 @@ async function onLocationChange() {
   document.querySelectorAll('.radial-m1-label').forEach(el => el.textContent = m1Label + ' (cm)');
   document.querySelectorAll('.radial-m2-label').forEach(el => el.textContent = m2Label + ' (cm)');
 
-  if (!editingOccurrenceId) {
-    if (navigator.onLine) {
-      const catNum = await generateCatalogNumber(locId);
-      document.getElementById('occ-catalog-display').textContent = catNum || '—';
-      document.getElementById('occ-catalog-number').value = catNum || '';
-    } else {
-      document.getElementById('occ-catalog-display').textContent = 'Pending — assigned on sync';
-      document.getElementById('occ-catalog-number').value = '';
-    }
-  }
+  if (!editingOccurrenceId) await updateNewCatalogNumber(locId);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -2453,7 +2567,7 @@ async function onLocationChange() {
 const POINT_LABELS = ['A','B','C','D'];
 
 function addRadialPoint(m1Label, m2Label, existing) {
-  if (radialPointCount >= 4) { document.getElementById('radial-add-btn').style.display = 'none'; return; }
+  if (radialPointCount >= radialPointLimit) return;
   const locId = document.getElementById('occ-location-id').value;
   const loc = locationsCache.find(l => l.id === locId);
   m1Label = m1Label || loc?.marker_1_label || 'Marker 1';
@@ -2479,7 +2593,7 @@ function addRadialPoint(m1Label, m2Label, existing) {
     </div>
   `;
   document.getElementById('radial-points-container').appendChild(div);
-  if (radialPointCount >= 4) document.getElementById('radial-add-btn').style.display = 'none';
+  document.getElementById('radial-add-btn').style.display = radialPointCount < radialPointLimit ? 'inline-flex' : 'none';
 }
 
 function getRadialMeasurements() {
@@ -2704,6 +2818,15 @@ async function saveOccurrence() {
     return;
   }
 
+  const layersCreated = document.getElementById('occ-layers-created');
+  const isNewBlockJacket = !layersCreated.closest('[data-block-jacket-only]').hidden;
+  if (isNewBlockJacket && !layersCreated.checkValidity()) {
+    document.getElementById('body-condition').classList.add('open');
+    document.getElementById('chevron-condition').classList.add('open');
+    layersCreated.reportValidity();
+    return;
+  }
+
   const btn = document.getElementById('save-occ-btn');
   if (btn.disabled) return;
   const saveLabel = btn.innerHTML;
@@ -2727,6 +2850,19 @@ async function saveOccurrence() {
   // Resolve the scientific name, then auto-derive genus + Linnaean hierarchy.
   const sciName = (() => { const s = document.getElementById('occ-scientific-name').value; return s === 'Other' ? (document.getElementById('occ-taxon-other').value.trim() || null) : (s || null); })();
   const taxo = deriveTaxonomy(sciName);
+  const element = document.getElementById('occ-verbatim-element').value;
+  let verbatimElement = element === 'Other' ? document.getElementById('occ-element-other').value.trim() : element;
+  const remarks = [document.getElementById('occ-remarks').value.trim()];
+  if (isNewBlockJacket) {
+    verbatimElement = Array.from(document.querySelectorAll('#occ-block-bones input'), input => input.value.trim())
+      .filter(Boolean).join('; ');
+    if (layersCreated.value !== '') remarks.push(`Layers Created: ${layersCreated.value}`);
+    document.querySelectorAll('#occ-extra-discovery .form-row').forEach(row => {
+      const [date, recorder] = row.querySelectorAll('input');
+      const details = [date.value && `Event Date: ${date.value}`, recorder.value.trim() && `Recorded By: ${recorder.value.trim()}`].filter(Boolean);
+      if (details.length) remarks.push(details.join(' | '));
+    });
+  }
 
   const data = {
     id: occId,
@@ -2742,7 +2878,7 @@ async function saveOccurrence() {
     intern_staff: document.getElementById('occ-intern-staff').value.trim() || null,
     scientific_name: sciName,
     ...taxo,
-    verbatim_element: (() => { const s = document.getElementById('occ-verbatim-element').value; return s === 'Other' ? (document.getElementById('occ-element-other').value.trim() || null) : (s || null); })(),
+    verbatim_element: verbatimElement || null,
     element_side: elementSide || null,
     element_remarks: document.getElementById('occ-element-remarks').value.trim() || null,
     in_situ: getToggle('occ-in-situ'),
@@ -2765,7 +2901,7 @@ async function saveOccurrence() {
     bed: document.getElementById('occ-bed').value.trim() || null,
     earliest_epoch_or_lowest_series: document.getElementById('occ-epoch').value.trim() || null,
     associated_occurrences: document.getElementById('occ-associated').value.trim() || null,
-    occurrence_remarks: document.getElementById('occ-remarks').value.trim() || null,
+    occurrence_remarks: remarks.filter(Boolean).join('\n') || null,
     decimal_latitude: parseFloat(document.getElementById('occ-lat').value) || null,
     decimal_longitude: parseFloat(document.getElementById('occ-lng').value) || null,
     verbatim_coordinates: document.getElementById('occ-verbatim-coords').value || null,
@@ -2786,7 +2922,13 @@ async function saveOccurrence() {
   };
   if (isNew) data.created_at = new Date().toISOString();
 
-  const specimen = { action: 'upsert', table: 'occurrences', data, localId: occId, timestamp: Date.now() };
+  const queuedSpecimen = getQueue().find(item => item.table === 'occurrences' && item.localId === occId);
+  const specimen = {
+    action: 'upsert', table: 'occurrences', data, localId: occId, timestamp: Date.now(),
+    catalogSpecimenType: catalogPending
+      ? (newSpecimenType || queuedSpecimen?.catalogSpecimenType || (queuedSpecimen?.blockJacketCatalog ? 'Block/Jacket' : undefined))
+      : undefined
+  };
   const writes = [specimen];
 
   // Chain of custody for new occurrence
@@ -2887,10 +3029,10 @@ async function syncQueuedChanges() {
 
         // Assign a real catalog number now if this record was saved offline.
         if (item.table === 'occurrences' && (payload.catalog_pending || !payload.catalogNumber)) {
-          const realCat = await generateCatalogNumber(payload.location_id, counters);
-          if (realCat) {
-            payload.catalogNumber = realCat;
-          }
+          const specimenType = item.catalogSpecimenType || (item.blockJacketCatalog ? 'Block/Jacket' : undefined);
+          const realCat = await generateCatalogNumber(payload.location_id, counters, specimenType);
+          if (!realCat) continue;
+          payload.catalogNumber = realCat;
         }
         // Strip app-only flags that aren't real DB columns.
         delete payload.catalog_pending;
