@@ -464,10 +464,6 @@
       <input type="search" id="specimen-search" class="form-input" style="margin-bottom:12px;"
         aria-label="Search specimens by catalog number, taxon, or element"
         placeholder="Search specimens…" autocomplete="off" oninput="scheduleSpecimenSearch()">
-      <select id="specimen-sort" class="form-select" style="margin-bottom:12px;" aria-label="Sort specimens by recorded date" onchange="loadOccurrences()">
-        <option value="newest">Recorded date: Newest first</option>
-        <option value="oldest">Recorded date: Oldest first</option>
-      </select>
       <div id="specimens-list"></div>
     </div>
 
@@ -1171,18 +1167,13 @@ function getCachedOccurrences(siteId) {
         catalogSpecimenType: q.catalogSpecimenType || (q.blockJacketCatalog ? 'Block/Jacket' : undefined)
       };
     });
-  const oldestFirst = document.getElementById('specimen-sort').value === 'oldest';
   return Object.values(byId).sort((a, b) => {
-    const firstDate = a.eventDate || '';
-    const secondDate = b.eventDate || '';
-    if (firstDate !== secondDate) {
-      if (!firstDate) return 1;
-      if (!secondDate) return -1;
-      return oldestFirst ? firstDate.localeCompare(secondDate) : secondDate.localeCompare(firstDate);
-    }
+    const typeOrder = (SPECIMEN_TYPE_ORDER[occurrenceTypeLabel(a)] ?? 0) -
+      (SPECIMEN_TYPE_ORDER[occurrenceTypeLabel(b)] ?? 0);
     const first = a.catalogNumber || '';
     const second = b.catalogNumber || '';
-    return Number(!first) - Number(!second) || specimenCatalogCollator.compare(first, second) || a.id.localeCompare(b.id);
+    return typeOrder || Number(!first) - Number(!second) ||
+      specimenCatalogCollator.compare(first, second) || a.id.localeCompare(b.id);
   });
 }
 
@@ -2063,6 +2054,7 @@ async function saveLocation() {
 //  OCCURRENCES
 // ════════════════════════════════════════════════════════════
 const SPECIMEN_SEARCH_FIELDS = ['catalogNumber', 'scientific_name', 'verbatim_element'];
+const SPECIMEN_TYPE_ORDER = { Bone: 0, Fragment: 1, Tooth: 2, Miscellaneous: 3, 'Block/Jacket': 4 };
 const specimenCatalogCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 let specimenSearchTimer;
 let occurrenceRequest = 0;
@@ -2133,7 +2125,7 @@ async function loadOccurrences(append = false) {
     query.or(SPECIMEN_SEARCH_FIELDS.map(field => `${field}.ilike.${pattern}`).join(','));
   }
   const { data, error } = await withTimeout(query
-    .order('eventDate', { ascending: document.getElementById('specimen-sort').value === 'oldest', nullsFirst: false })
+    .order('catalog_specimen_type_order')
     .order('catalog_natural_sort', { nullsFirst: false })
     .order('id')
     .range(from, to));
