@@ -1167,8 +1167,14 @@ function getCachedOccurrences(siteId) {
         catalogSpecimenType: q.catalogSpecimenType || (q.blockJacketCatalog ? 'Block/Jacket' : undefined)
       };
     });
-  return Object.values(byId).sort((a, b) =>
-    String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return Object.values(byId).sort((a, b) => {
+    const typeOrder = (SPECIMEN_TYPE_ORDER[occurrenceTypeLabel(a)] ?? 0) -
+      (SPECIMEN_TYPE_ORDER[occurrenceTypeLabel(b)] ?? 0);
+    const first = a.catalogNumber || '';
+    const second = b.catalogNumber || '';
+    return typeOrder || Number(!first) - Number(!second) ||
+      specimenCatalogCollator.compare(first, second) || a.id.localeCompare(b.id);
+  });
 }
 
 // IndexedDB for photos
@@ -1319,7 +1325,7 @@ function genUUID() {
 }
 function fmtDate(d) {
   if (!d) return '';
-  const dt = new Date(d);
+  const dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d);
   if (isNaN(dt)) return d;
   return dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
 }
@@ -2048,6 +2054,8 @@ async function saveLocation() {
 //  OCCURRENCES
 // ════════════════════════════════════════════════════════════
 const SPECIMEN_SEARCH_FIELDS = ['catalogNumber', 'scientific_name', 'verbatim_element'];
+const SPECIMEN_TYPE_ORDER = { Bone: 0, Fragment: 1, Tooth: 2, Miscellaneous: 3, 'Block/Jacket': 4 };
+const specimenCatalogCollator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 let specimenSearchTimer;
 let occurrenceRequest = 0;
 
@@ -2117,7 +2125,8 @@ async function loadOccurrences(append = false) {
     query.or(SPECIMEN_SEARCH_FIELDS.map(field => `${field}.ilike.${pattern}`).join(','));
   }
   const { data, error } = await withTimeout(query
-    .order('created_at', { ascending: false })
+    .order('catalog_specimen_type_order')
+    .order('catalog_natural_sort', { nullsFirst: false })
     .order('id')
     .range(from, to));
   if (request !== occurrenceRequest || siteId !== activeSiteId) return;
