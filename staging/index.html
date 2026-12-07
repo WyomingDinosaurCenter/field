@@ -819,13 +819,13 @@
       </div>
 
       <!-- ORIENTATION & MEASUREMENTS -->
-      <div class="form-section" data-hide-on-short-form>
+      <div class="form-section">
         <div class="section-header" onclick="toggleSection('orientation')">
-          <span class="section-title">Orientation &amp; Measurements</span>
+          <span class="section-title" id="occ-measurements-title">Orientation &amp; Measurements</span>
           <span class="section-chevron" id="chevron-orientation">›</span>
         </div>
         <div class="section-body" id="body-orientation">
-          <div class="form-group">
+          <div class="form-group" data-hide-on-short-form>
             <label class="form-label">Orientation (degrees, 0–360)</label>
             <div class="input-with-btn">
               <input type="number" id="occ-orientation" class="form-input" placeholder="0" min="0" max="360" inputmode="numeric">
@@ -834,7 +834,7 @@
               </button>
             </div>
           </div>
-          <div class="form-group" style="margin-top:12px;">
+          <div class="form-group" data-hide-on-short-form style="margin-top:12px;">
             <label class="form-label">Plunge (degrees, signed)</label>
             <div class="input-with-btn">
               <input type="number" id="occ-plunge" class="form-input" placeholder="0" inputmode="numeric">
@@ -2295,6 +2295,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   catalogRequest++;
   newSpecimenType = occurrenceId ? undefined : specimenType;
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
+  document.getElementById('occ-measurements-title').textContent = useShortForm ? 'Measurements' : 'Orientation & Measurements';
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
   const isNewMiscellaneous = newSpecimenType === 'Miscellaneous';
   document.querySelectorAll('[data-hide-on-short-form], [data-hide-on-block-jacket], [data-hide-on-miscellaneous]').forEach(element => {
