@@ -2161,7 +2161,7 @@ async function loadOccurrences(append = false) {
 
 function occurrenceTypeLabel(occ) {
   const number = occ.catalogNumber || '';
-  const typed = /-(F|T|MS)\d{2}-\d+$/i.exec(number);
+  const typed = /-(F|T|MS)(?:\d{2}|\d{4})-\d+$/i.exec(number);
   if (typed) return Object.keys(CATALOG_TYPE_CODES).find(type => CATALOG_TYPE_CODES[type] === typed[1].toUpperCase());
   if (/-\d{4}-Block-\d+$/i.test(number)) return 'Block/Jacket';
   if (/-\d{4}-\d+$/.test(number)) return 'Bone';
@@ -2220,10 +2220,12 @@ async function generateCatalogNumber(locationId, counters, specimenType) {
   const year = String(new Date().getFullYear());
   const standardPrefix = `${siteCode}-${year}-`;
   const typedPrefixes = Object.fromEntries(Object.entries(CATALOG_TYPE_CODES).map(([type, code]) =>
-    [type, `${siteCode}-${code}${year.slice(-2)}-`]));
+    [type, `${siteCode}-${code}${year}-`]));
+  const legacyPrefixes = Object.values(CATALOG_TYPE_CODES).map(code => `${siteCode}-${code}${year.slice(-2)}-`);
   const blockPrefix = `${standardPrefix}Block-`;
-  const prefixes = [blockPrefix, standardPrefix, ...Object.values(typedPrefixes)];
-  const results = await Promise.all([standardPrefix, ...Object.values(typedPrefixes)].map(prefix =>
+  const queryPrefixes = [standardPrefix, ...Object.values(typedPrefixes), ...legacyPrefixes];
+  const prefixes = [blockPrefix, ...queryPrefixes];
+  const results = await Promise.all(queryPrefixes.map(prefix =>
     sb.from('occurrences').select('catalogNumber').eq('location_id', locationId).like('catalogNumber', `${prefix}%`)));
   if (results.some(result => result.error)) return null;
 
