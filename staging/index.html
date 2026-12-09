@@ -864,6 +864,13 @@
           <span class="section-chevron" id="chevron-radial">›</span>
         </div>
         <div class="section-body" id="body-radial">
+          <div id="bs-marker-stakes" style="margin-bottom:10px" hidden>
+            <label class="form-label" for="bs-marker-pair">Marker Stake Labels</label>
+            <select id="bs-marker-pair" class="form-select" onchange="updateRadialPointLabels()">
+              <option value="east-west">East / West</option>
+              <option value="north-south">North / South</option>
+            </select>
+          </div>
           <div id="radial-points-container"></div>
           <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn" data-hide-on-short-form>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
@@ -2328,6 +2335,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
   editingOccurrenceId = occurrenceId;
   pendingPhotos = [];
   radialPointCount = 0;
+  setRadialMarkerPair(null);
   document.getElementById('radial-points-container').innerHTML = '';
   document.getElementById('radial-add-btn').style.display = 'inline-flex';
   document.getElementById('photo-grid').innerHTML = '';
@@ -2406,6 +2414,7 @@ function openOccurrenceForm(occurrenceId, specimenType) {
     document.getElementById('occ-verbatim-coords').value = '';
     // Set site from active selection and auto-generate catalog number
     document.getElementById('occ-location-id').value = activeSiteId || '';
+    setRadialMarkerPair(activeLoc);
     document.getElementById('occ-site-display').textContent = activeLoc ? `${activeLoc.site_code}${activeLoc.site_name ? ' — '+activeLoc.site_name : ''}` : '—';
     if (activeSiteId) void updateNewCatalogNumber(activeSiteId);
     // Add first radial point
@@ -2518,15 +2527,13 @@ async function populateOccurrenceForm(occ) {
   }
 
   // Radial points
-  if (occ.radial_measurements) {
-    const pts = occ.radial_measurements;
-    const loc = occ.locations;
-    const m1Label = loc?.marker_1_label || 'Marker 1';
-    const m2Label = loc?.marker_2_label || 'Marker 2';
+  const pts = occ.radial_measurements;
+  setRadialMarkerPair(occLoc, pts?.[0]?.marker_pair);
+  if (pts?.length) {
     document.getElementById('radial-points-container').innerHTML = '';
     radialPointCount = 0;
     pts.forEach(pt => {
-      addRadialPoint(m1Label, m2Label, pt);
+      addRadialPoint(pt);
     });
   } else {
     addRadialPoint();
@@ -2570,6 +2577,7 @@ async function populateOccurrenceForm(occ) {
 
 async function onLocationChange() {
   const locId = document.getElementById('occ-location-id').value;
+  setRadialMarkerPair(locationsCache.find(l => l.id === locId));
   if (!locId) {
     document.getElementById('occ-catalog-display').textContent = '— select a site first —';
     document.getElementById('occ-catalog-number').value = '';
@@ -2578,13 +2586,6 @@ async function onLocationChange() {
     addRadialPoint();
     return;
   }
-  // Update radial point labels
-  const loc = locationsCache.find(l => l.id === locId);
-  const m1Label = loc?.marker_1_label || 'Marker 1';
-  const m2Label = loc?.marker_2_label || 'Marker 2';
-  document.querySelectorAll('.radial-m1-label').forEach(el => el.textContent = m1Label + ' (cm)');
-  document.querySelectorAll('.radial-m2-label').forEach(el => el.textContent = m2Label + ' (cm)');
-
   if (!editingOccurrenceId) await updateNewCatalogNumber(locId);
 }
 
@@ -2593,12 +2594,31 @@ async function onLocationChange() {
 // ════════════════════════════════════════════════════════════
 const POINT_LABELS = ['A','B','C','D'];
 
-function addRadialPoint(m1Label, m2Label, existing) {
+let radialMarkerLocation = null;
+
+function setRadialMarkerPair(location, savedPair) {
+  radialMarkerLocation = location;
+  document.getElementById('bs-marker-stakes').hidden = location?.site_code !== 'BS';
+  document.getElementById('bs-marker-pair').value = savedPair === 'north-south' ? 'north-south' : 'east-west';
+  updateRadialPointLabels();
+}
+
+function getRadialMarkerLabels() {
+  if (radialMarkerLocation?.site_code === 'BS') {
+    return document.getElementById('bs-marker-pair').value === 'north-south'
+      ? ['North', 'South'] : ['East', 'West'];
+  }
+  return [radialMarkerLocation?.marker_1_label || 'Marker 1', radialMarkerLocation?.marker_2_label || 'Marker 2'];
+}
+
+function updateRadialPointLabels() {
+  const [first, second] = getRadialMarkerLabels();
+  document.querySelectorAll('.radial-m1-label').forEach(el => el.textContent = first + ' (cm)');
+  document.querySelectorAll('.radial-m2-label').forEach(el => el.textContent = second + ' (cm)');
+}
+
+function addRadialPoint(existing) {
   if (radialPointCount >= radialPointLimit) return;
-  const locId = document.getElementById('occ-location-id').value;
-  const loc = locationsCache.find(l => l.id === locId);
-  m1Label = m1Label || loc?.marker_1_label || 'Marker 1';
-  m2Label = m2Label || loc?.marker_2_label || 'Marker 2';
   const label = POINT_LABELS[radialPointCount];
   const idx = radialPointCount;
   radialPointCount++;
@@ -2610,26 +2630,30 @@ function addRadialPoint(m1Label, m2Label, existing) {
     <div class="radial-point-header">Point ${label}</div>
     <div class="form-row">
       <div class="form-group">
-        <label class="form-label radial-m1-label">${m1Label} (cm)</label>
+        <label class="form-label radial-m1-label" for="radial-m1-${idx}"></label>
         <input type="number" id="radial-m1-${idx}" class="form-input" placeholder="distance" inputmode="decimal" step="0.1" value="${existing?.m1 ?? ''}">
       </div>
       <div class="form-group">
-        <label class="form-label radial-m2-label">${m2Label} (cm)</label>
+        <label class="form-label radial-m2-label" for="radial-m2-${idx}"></label>
         <input type="number" id="radial-m2-${idx}" class="form-input" placeholder="distance" inputmode="decimal" step="0.1" value="${existing?.m2 ?? ''}">
       </div>
     </div>
   `;
   document.getElementById('radial-points-container').appendChild(div);
+  updateRadialPointLabels();
   document.getElementById('radial-add-btn').style.display = radialPointCount < radialPointLimit ? 'inline-flex' : 'none';
 }
 
 function getRadialMeasurements() {
   const pts = [];
+  const markerPair = radialMarkerLocation?.site_code === 'BS' ? document.getElementById('bs-marker-pair').value : null;
   for (let i = 0; i < radialPointCount; i++) {
     const m1 = parseFloat(document.getElementById(`radial-m1-${i}`)?.value);
     const m2 = parseFloat(document.getElementById(`radial-m2-${i}`)?.value);
     if (!isNaN(m1) || !isNaN(m2)) {
-      pts.push({ label: POINT_LABELS[i], m1: isNaN(m1) ? null : m1, m2: isNaN(m2) ? null : m2 });
+      const point = { label: POINT_LABELS[i], m1: isNaN(m1) ? null : m1, m2: isNaN(m2) ? null : m2 };
+      if (markerPair) point.marker_pair = markerPair;
+      pts.push(point);
     }
   }
   return pts.length > 0 ? pts : null;
