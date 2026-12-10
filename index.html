@@ -1817,6 +1817,18 @@ function onElementChange() {
   document.getElementById('occ-element-other').style.display = val === 'Other' ? 'block' : 'none';
 }
 
+const VERBATIM_ELEMENT_OPTIONS = Array.from(document.getElementById('occ-verbatim-element').options);
+
+function resetVerbatimElement(isToothForm) {
+  const select = document.getElementById('occ-verbatim-element');
+  select.replaceChildren(...(isToothForm
+    ? VERBATIM_ELEMENT_OPTIONS.filter(option => option.value === 'Teeth')
+    : VERBATIM_ELEMENT_OPTIONS));
+  select.value = isToothForm ? 'Teeth' : '';
+  document.getElementById('occ-element-other').value = '';
+  onElementChange();
+}
+
 // Set a select value, falling back to 'Other' + populating other-input if not found
 function setSelectOrOther(selectId, otherId, value) {
   if (!value) return;
@@ -2318,6 +2330,7 @@ function addBlockDiscovery() {
 function openOccurrenceForm(occurrenceId, specimenType) {
   catalogRequest++;
   newSpecimenType = occurrenceId ? undefined : specimenType;
+  resetVerbatimElement(newSpecimenType === 'Tooth');
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
   const isNewMiscellaneous = newSpecimenType === 'Miscellaneous';
@@ -2380,9 +2393,6 @@ function openOccurrenceForm(occurrenceId, specimenType) {
     document.getElementById('occ-scientific-name').value = '';
     document.getElementById('occ-taxon-other').value = '';
     document.getElementById('occ-taxon-other').style.display = 'none';
-    document.getElementById('occ-verbatim-element').value = '';
-    document.getElementById('occ-element-other').value = '';
-    document.getElementById('occ-element-other').style.display = 'none';
     // Prefill geologic context from active site
     const activeLoc = locationsCache.find(l => l.id === activeSiteId);
     if (activeLoc?.formation) {
