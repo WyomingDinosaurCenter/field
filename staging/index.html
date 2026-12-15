@@ -293,11 +293,11 @@
     background: var(--card2); border: 1px solid var(--border);
     border-radius: var(--radius-sm); padding: 12px; margin-bottom: 10px;
   }
-  .bs-marker-stakes { border: 0; margin: 0 0 12px; padding: 0; }
-  .bs-marker-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
-  .bs-marker-options label { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; cursor: pointer; }
-  .bs-marker-options label:has(input:checked) { border-color: var(--accent); }
-  .bs-marker-options input { accent-color: var(--accent); }
+  .radial-marker-stakes { border: 0; margin: 0 0 12px; padding: 0; }
+  .radial-marker-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+  .radial-marker-options label { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 10px; cursor: pointer; }
+  .radial-marker-options label:has(input:checked) { border-color: var(--accent); }
+  .radial-marker-options input { accent-color: var(--accent); }
   .radial-point-header { font-size: .8rem; font-weight: 700; color: var(--accent-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .06em; }
 
   /* ── PHOTO GRID ── */
@@ -869,13 +869,9 @@
           <span class="section-chevron" id="chevron-radial">›</span>
         </div>
         <div class="section-body" id="body-radial">
-          <fieldset id="bs-marker-stakes" class="bs-marker-stakes" hidden>
+          <fieldset id="radial-marker-stakes" class="radial-marker-stakes" hidden>
             <legend class="form-label">Marker stakes for all points</legend>
-            <div class="bs-marker-options">
-              <label><input type="radio" name="bs-marker-pair" value="east-west" checked onchange="updateRadialPointLabels()"> East / West</label>
-              <label><input type="radio" name="bs-marker-pair" value="north-south" onchange="updateRadialPointLabels()"> North / South</label>
-              <label><input type="radio" name="bs-marker-pair" value="south-west" onchange="updateRadialPointLabels()"> South / West</label>
-            </div>
+            <div class="radial-marker-options" id="radial-marker-options"></div>
           </fieldset>
           <div id="radial-points-container"></div>
           <button class="btn btn-ghost btn-sm" onclick="addRadialPoint()" id="radial-add-btn" data-hide-on-short-form>
@@ -2617,25 +2613,43 @@ const BS_MARKER_PAIRS = {
 
 let radialMarkerLocation = null;
 
+function getSiteMarkerLabels() {
+  return [radialMarkerLocation?.marker_1_label || 'Marker 1', radialMarkerLocation?.marker_2_label || 'Marker 2'];
+}
+
+function getRadialMarkerPairs() {
+  if (radialMarkerLocation?.site_code === 'BS') return BS_MARKER_PAIRS;
+  if (radialMarkerLocation?.site_code === 'ATYA') return { 'site-default': getSiteMarkerLabels(), 'north-south': ['N', 'S'] };
+  return {};
+}
+
 function setRadialMarkerPair(location, savedPair) {
   radialMarkerLocation = location;
-  document.getElementById('bs-marker-stakes').hidden = location?.site_code !== 'BS';
-  const pair = Object.hasOwn(BS_MARKER_PAIRS, savedPair) ? savedPair : 'east-west';
-  document.querySelectorAll('input[name="bs-marker-pair"]').forEach(input => {
-    input.checked = input.value === pair;
-  });
+  const pairs = getRadialMarkerPairs();
+  const entries = Object.entries(pairs);
+  const selected = Object.hasOwn(pairs, savedPair) ? savedPair : entries[0]?.[0];
+  document.getElementById('radial-marker-stakes').hidden = entries.length === 0;
+  const options = document.getElementById('radial-marker-options');
+  options.replaceChildren(...entries.map(([key, markers]) => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'radial-marker-pair';
+    input.value = key;
+    input.checked = key === selected;
+    input.onchange = updateRadialPointLabels;
+    label.append(input, ' ' + markers.join(' / '));
+    return label;
+  }));
   updateRadialPointLabels();
 }
 
-function getBSMarkerPair() {
-  return document.querySelector('input[name="bs-marker-pair"]:checked')?.value || 'east-west';
+function getSelectedRadialMarkerPair() {
+  return document.querySelector('input[name="radial-marker-pair"]:checked')?.value;
 }
 
 function getRadialMarkerLabels() {
-  if (radialMarkerLocation?.site_code === 'BS') {
-    return BS_MARKER_PAIRS[getBSMarkerPair()];
-  }
-  return [radialMarkerLocation?.marker_1_label || 'Marker 1', radialMarkerLocation?.marker_2_label || 'Marker 2'];
+  return getRadialMarkerPairs()[getSelectedRadialMarkerPair()] || getSiteMarkerLabels();
 }
 
 function updateRadialPointLabels() {
@@ -2673,7 +2687,7 @@ function addRadialPoint(existing) {
 
 function getRadialMeasurements() {
   const pts = [];
-  const markerPair = radialMarkerLocation?.site_code === 'BS' ? getBSMarkerPair() : null;
+  const markerPair = getSelectedRadialMarkerPair();
   for (let i = 0; i < radialPointCount; i++) {
     const m1 = parseFloat(document.getElementById(`radial-m1-${i}`)?.value);
     const m2 = parseFloat(document.getElementById(`radial-m2-${i}`)?.value);
