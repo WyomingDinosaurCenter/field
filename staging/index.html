@@ -1020,6 +1020,69 @@
         <hr class="section-divider">
       </div>
 
+      <div class="form-section" id="bone-journal-section" hidden>
+        <div class="section-header" onclick="toggleSection('bone-journal')">
+          <span class="section-title">Bone Journal</span>
+          <span class="section-chevron" id="chevron-bone-journal">›</span>
+        </div>
+        <div class="section-body" id="body-bone-journal">
+          <div id="bone-journal-entries"></div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="addBoneJournalEntry()">Add Journal</button>
+          <template id="bone-journal-template">
+          <fieldset class="bone-journal-entry" style="min-width:0; margin:0 0 12px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm);">
+          <legend class="form-label"></legend>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="journal-catalog-number">Catalog #</label>
+              <input id="journal-catalog-number" class="form-input" type="text">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="journal-date">Date</label>
+              <input id="journal-date" class="form-input" type="date">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="journal-intern-staff">Intern/Staff</label>
+            <input id="journal-intern-staff" class="form-input" type="text">
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="journal-program-family">Program Family</label>
+            <input id="journal-program-family" class="form-input" type="text">
+          </div>
+          <div class="form-row" style="margin-top:12px;">
+            <div class="form-group">
+              <label class="form-label" for="journal-field-element">Field ID (Element)</label>
+              <input id="journal-field-element" class="form-input" type="text">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="journal-field-taxon">Field ID (Taxon)</label>
+              <input id="journal-field-taxon" class="form-input" type="text">
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="journal-field-id-changed">Has Field ID changed?</label>
+            <select id="journal-field-id-changed" class="form-select">
+              <option value="">—</option><option>Yes</option><option>No</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label">Current Condition</label>
+            <div class="chip-group" id="journal-current-condition"></div>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="journal-excavation-loss">% Lost During Excavation</label>
+            <select id="journal-excavation-loss" class="form-select"></select>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="journal-work-done">Work Done to Fossil</label>
+            <textarea id="journal-work-done" class="form-textarea" rows="5"></textarea>
+          </div>
+          </fieldset>
+          </template>
+        </div>
+        <hr class="section-divider">
+      </div>
+
       <!-- CHAIN OF CUSTODY -->
       <div class="form-section" id="custody-section" style="display:none;">
         <div class="section-header" onclick="toggleSection('custody')">
@@ -2323,9 +2386,59 @@ function addBlockDiscovery() {
   entry.querySelector('input').focus();
 }
 
+const BONE_JOURNAL_FIELDS = {
+  catalog_number: 'journal-catalog-number',
+  date: 'journal-date',
+  intern_staff: 'journal-intern-staff',
+  program_family: 'journal-program-family',
+  field_id_element: 'journal-field-element',
+  field_id_taxon: 'journal-field-taxon',
+  field_id_changed: 'journal-field-id-changed',
+  excavation_loss: 'journal-excavation-loss',
+  work_done: 'journal-work-done'
+};
+
+function populateBoneJournal(isBone, journal) {
+  document.getElementById('bone-journal-section').hidden = !isBone;
+  document.getElementById('bone-journal-entries').replaceChildren();
+  if (!isBone) return;
+  const entries = Array.isArray(journal) ? journal : journal ? [journal] : [];
+  if (entries.length) entries.forEach(entry => addBoneJournalEntry(entry));
+  else addBoneJournalEntry();
+}
+
+function addBoneJournalEntry(journal) {
+  const container = document.getElementById('bone-journal-entries');
+  const number = container.childElementCount + 1;
+  const entry = document.getElementById('bone-journal-template').content.firstElementChild.cloneNode(true);
+  entry.querySelector('legend').textContent = `Journal ${number}`;
+  for (const label of entry.querySelectorAll('label[for]')) label.htmlFor += `-${number}`;
+  for (const field of entry.querySelectorAll('[id]')) field.id += `-${number}`;
+  container.appendChild(entry);
+  const loss = document.getElementById(`journal-excavation-loss-${number}`);
+  loss.replaceChildren(...Array.from(document.getElementById('occ-bone-missing').options, option => option.cloneNode(true)));
+  for (const [field, id] of Object.entries(BONE_JOURNAL_FIELDS)) {
+    document.getElementById(`${id}-${number}`).value = journal?.[field] ?? '';
+  }
+  buildChips(`journal-current-condition-${number}`, CONDITION_OPTIONS, journal?.current_condition || []);
+}
+
+function readBoneJournal() {
+  const container = document.getElementById('bone-journal-entries');
+  const journals = [];
+  for (let number = 1; number <= container.childElementCount; number++) {
+    const journal = Object.fromEntries(Object.entries(BONE_JOURNAL_FIELDS).map(([field, id]) =>
+      [field, document.getElementById(`${id}-${number}`).value.trim() || null]));
+    journal.current_condition = getChips(`journal-current-condition-${number}`);
+    if (Object.values(journal).some(value => Array.isArray(value) ? value.length : value)) journals.push(journal);
+  }
+  return journals.length ? journals : null;
+}
+
 function openOccurrenceForm(occurrenceId, specimenType) {
   catalogRequest++;
   newSpecimenType = occurrenceId ? undefined : specimenType;
+  populateBoneJournal(!occurrenceId && (specimenType === undefined || specimenType === 'Bone'));
   resetVerbatimElement(newSpecimenType === 'Tooth');
   const useShortForm = !occurrenceId && ['Fragment', 'Tooth', 'Miscellaneous'].includes(specimenType);
   const isNewBlockJacket = !occurrenceId && specimenType === 'Block/Jacket';
@@ -2468,6 +2581,7 @@ async function loadOccurrenceIntoForm(occId) {
 }
 
 async function populateOccurrenceForm(occ) {
+  populateBoneJournal(occurrenceTypeLabel(occ) === 'Bone' || Boolean(occ.bone_journal), occ.bone_journal);
   const pendingLabel = occ.catalog_pending ? 'Pending — assigned on sync' : '—';
   document.getElementById('occ-form-title').textContent = occ.catalogNumber || 'Edit Specimen';
   document.getElementById('occ-catalog-display').textContent = occ.catalogNumber || pendingLabel;
@@ -2999,6 +3113,7 @@ async function saveOccurrence() {
     earliest_epoch_or_lowest_series: document.getElementById('occ-epoch').value.trim() || null,
     associated_occurrences: document.getElementById('occ-associated').value.trim() || null,
     occurrence_remarks: remarks.filter(Boolean).join('\n') || null,
+    ...(!document.getElementById('bone-journal-section').hidden ? { bone_journal: readBoneJournal() } : {}),
     decimal_latitude: parseFloat(document.getElementById('occ-lat').value) || null,
     decimal_longitude: parseFloat(document.getElementById('occ-lng').value) || null,
     verbatim_coordinates: document.getElementById('occ-verbatim-coords').value || null,
